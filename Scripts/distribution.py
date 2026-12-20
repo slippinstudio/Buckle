@@ -8,7 +8,7 @@ from pathlib import Path
 import re
 import subprocess
 
-REPOSITORY = 'SlippinDylan/Buckle'
+REPOSITORY = 'slippinstudio/Buckle'
 
 
 def cask(release, version, archive):
@@ -27,10 +27,10 @@ def cask(release, version, archive):
   version "%s"
   sha256 "%s"
 
-  url "https://github.com/SlippinDylan/Buckle/releases/download/v#{version}/Buckle-#{version}.dmg"
+  url "https://github.com/slippinstudio/Buckle/releases/download/v#{version}/Buckle-#{version}.dmg"
   name "Buckle"
   desc "Menu-bar shortcuts for macOS and Finder"
-  homepage "https://github.com/SlippinDylan/Buckle"
+  homepage "https://github.com/slippinstudio/Buckle"
 
   auto_updates true
   depends_on macos: ">= :sequoia"
@@ -51,7 +51,7 @@ def validate_cask_transition(existing, version, candidate):
 
 
 def update_readme(text):
-    row = '| Buckle | `buckle` | Available: `brew install --cask slippindylan/tap/buckle` |'
+    row = '| Buckle | `buckle` | Available: `brew install --cask slippinstudio/tap/buckle` |'
     if re.search(r'^\| Buckle \|', text, re.MULTILINE):
         return re.sub(r'^\| Buckle \|.*$', row, text, flags=re.MULTILINE)
     marker = '| Application | Cask | Status |\n|---|---|---|'

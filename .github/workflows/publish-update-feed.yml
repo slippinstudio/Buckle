@@ -37,11 +37,6 @@ jobs:
           ref: ${{ env.TAG }}
           path: build/published-source
           persist-credentials: false
-      - name: Report actual stage start
-        continue-on-error: true
-        env:
-          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
-        run: node .github/scripts/discord-notify.mjs --stage-start "Publish Update Feed"
       - name: Validate release and packaging switch
         env:
           GH_TOKEN: ${{ github.token }}
@@ -103,11 +98,11 @@ jobs:
           PY
           test "$(/usr/libexec/PlistBuddy -c 'Print :SUPublicEDKey' "$app/Contents/Info.plist")" = "$SPARKLE_PUBLIC_KEY"
           test "$(/usr/libexec/PlistBuddy -c 'Print :SUPublicEDKey' App/Info.plist)" = "$SPARKLE_PUBLIC_KEY"
-          test "$(/usr/libexec/PlistBuddy -c 'Print :SUFeedURL' "$app/Contents/Info.plist")" = 'https://slippindylan.github.io/homebrew-tap/buckle/appcast.xml'
+          test "$(/usr/libexec/PlistBuddy -c 'Print :SUFeedURL' "$app/Contents/Info.plist")" = 'https://slippinstudio.github.io/homebrew-tap/buckle/appcast.xml'
       - name: Checkout update host
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: SlippinDylan/homebrew-tap
+          repository: slippinstudio/homebrew-tap
           ref: main
           token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
           path: build/homebrew-tap
@@ -120,7 +115,7 @@ jobs:
           feed=build/homebrew-tap/docs/buckle/appcast.xml
           if [[ -f "$feed" ]]; then cp "$feed" "$archive_dir/appcast.xml"; fi
           bash Scripts/prepare-update.sh "$archive_dir" \
-            "https://github.com/SlippinDylan/Buckle/releases/download/$TAG/"
+            "https://github.com/slippinstudio/Buckle/releases/download/$TAG/"
           python3 - "$archive_dir/appcast.xml" <<'PY'
           import os
           import sys
@@ -128,7 +123,7 @@ jobs:
           root = ET.parse(sys.argv[1]).getroot()
           namespace = '{http://www.andymatuschak.org/xml-namespaces/sparkle}'
           items = root.findall('./channel/item')
-          expected = 'https://github.com/SlippinDylan/Buckle/releases/download/' + os.environ['TAG'] + '/' + os.environ['DMG_NAME']
+          expected = 'https://github.com/slippinstudio/Buckle/releases/download/' + os.environ['TAG'] + '/' + os.environ['DMG_NAME']
           matches = [item for item in items if item.find('enclosure') is not None and item.find('enclosure').get('url') == expected]
           assert len(matches) == 1, 'Expected exactly one published update enclosure'
           item = matches[0]

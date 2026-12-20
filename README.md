@@ -7,7 +7,7 @@
 
 Buckle is a native macOS menu-bar app for system tools, launching browsers in another language, and everyday Finder actions. It runs in the background without a Dock icon.
 
-**[Download for macOS](https://github.com/SlippinDylan/Buckle/releases/latest)** · [Development guide](docs/development.md)
+**[Download for macOS](https://github.com/slippinstudio/Buckle/releases/latest)** · [Development guide](docs/development.md)
 
 > [!NOTE]
 > This README describes the current source code. Downloadable builds follow the features and limitations listed in their release notes.
@@ -16,7 +16,7 @@ Buckle is a native macOS menu-bar app for system tools, launching browsers in an
 
 Requires **macOS 15 or later**, on Apple Silicon or Intel. CI builds target Universal 2.
 
-1. Download `Buckle-<version>.dmg` from the [latest GitHub Release](https://github.com/SlippinDylan/Buckle/releases/latest). Choose the installer under **Assets**; the source-code archives are for development.
+1. Download `Buckle-<version>.dmg` from the [latest GitHub Release](https://github.com/slippinstudio/Buckle/releases/latest). Choose the installer under **Assets**; the source-code archives are for development.
 2. If upgrading, choose **Quit** from the running Buckle menu and wait for it to exit. Open the DMG and drag `Buckle.app` into **Applications**, replacing the previous copy if needed.
 3. Open `/Applications/Buckle.app`. Buckle appears in the menu bar, without a Dock icon. Keep one installed copy.
 4. Use the menu-bar menu to run tools or enable Finder actions. All five Finder actions are off on first use; your selections are saved.
@@ -27,7 +27,7 @@ The setup guide appears once on a normal launch if you have not dismissed it bef
 > [!IMPORTANT]
 > Builds use ad-hoc signing and are not notarized. A downloaded build may need approval in System Settings; system permissions may need to be granted again after an update.
 
-Homebrew installation is not available yet. Use the DMG until the Buckle Cask is published in the [shared Tap](https://github.com/SlippinDylan/homebrew-tap).
+Homebrew installation is not available yet. Use the DMG until the Buckle Cask is published in the [shared Tap](https://github.com/slippinstudio/homebrew-tap).
 
 ## Uninstall and reinstall
 
@@ -95,7 +95,7 @@ Screenshots show the English interface and may differ from your installed versio
 Requires Xcode 26 or later, Node.js, and Python 3. Debug builds need no Apple developer account.
 
 ```bash
-git clone https://github.com/SlippinDylan/Buckle.git
+git clone https://github.com/slippinstudio/Buckle.git
 cd Buckle
 bash Scripts/check.sh
 bash Scripts/build.sh Debug
@@ -119,4 +119,4 @@ open build/DerivedData/Build/Products/Debug/Buckle.app
 
 ## Developer documentation
 
-See the [development guide](docs/development.md) (Chinese) for architecture, checks, CI packaging, update publishing, signing, and on-device acceptance. [GitHub Releases](https://github.com/SlippinDylan/Buckle/releases) contains published installers; [release notes](CHANGELOG.md) are maintained in English.
+See the [development guide](docs/development.md) (Chinese) for architecture, checks, CI packaging, update publishing, signing, and on-device acceptance. [GitHub Releases](https://github.com/slippinstudio/Buckle/releases) contains published installers; [release notes](CHANGELOG.md) are maintained in English.

@@ -60,7 +60,7 @@ class CaskTests(unittest.TestCase):
             archive.write_bytes(b'installer')
             release = {'tagName': 'v0.2.0', 'isDraft': False, 'isPrerelease': False, 'assets': [
                 {'name': archive.name, 'size': 9,
-                 'url': 'https://github.com/SlippinDylan/Buckle/releases/download/v0.2.0/Buckle-0.2.0.dmg'}]}
+                 'url': 'https://github.com/slippinstudio/Buckle/releases/download/v0.2.0/Buckle-0.2.0.dmg'}]}
             text = distribution.cask(release, '0.2.0', archive)
             self.assertIn(hashlib.sha256(b'installer').hexdigest(), text)
             self.assertIn('depends_on macos: ">= :sequoia"', text)
@@ -76,7 +76,7 @@ class CaskTests(unittest.TestCase):
         updated = distribution.update_readme(original)
         self.assertIn('| Other | `other` | Available |', updated)
         self.assertEqual(distribution.update_readme(updated), updated)
-        self.assertIn('brew install --cask slippindylan/tap/buckle', updated)
+        self.assertIn('brew install --cask slippinstudio/tap/buckle', updated)
         with self.assertRaises(ValueError):
             distribution.update_readme('# Changed table layout')
 

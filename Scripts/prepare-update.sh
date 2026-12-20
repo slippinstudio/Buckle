@@ -40,7 +40,7 @@ fi
 printf '%s' "$SPARKLE_ED_PRIVATE_KEY" | "$tools/generate_appcast" \
     --ed-key-file - --download-url-prefix "$download_directory" \
     --embed-release-notes --maximum-deltas 0 --maximum-versions 3 \
-    --link https://github.com/SlippinDylan/Buckle \
+    --link https://github.com/slippinstudio/Buckle \
     -o "$candidate_feed" "$archives_directory"
 printf '%s' "$SPARKLE_ED_PRIVATE_KEY" | "$tools/sign_update" \
     --ed-key-file - "$candidate_feed"

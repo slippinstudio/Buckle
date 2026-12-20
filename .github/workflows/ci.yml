@@ -22,12 +22,6 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Report actual stage start
-        continue-on-error: true
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        env:
-          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
-        run: node .github/scripts/discord-notify.mjs --ci-start
       - id: changes
         name: Classify changes
         run: python3 Scripts/ci-changes.py
@@ -87,13 +81,3 @@ jobs:
             test "$BUILD_REQUIRED" = false
             test "$BUILD_RESULT" = skipped
           fi
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        with:
-          persist-credentials: false
-      - name: Report checks passed before downstream packaging
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        continue-on-error: true
-        env:
-          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
-        run: node .github/scripts/discord-notify.mjs --stage-result CI success

@@ -7,7 +7,7 @@
 
 Buckle は、システムツール、言語を指定したブラウザ起動、Finder の日常操作をまとめた macOS ネイティブのメニューバーアプリです。バックグラウンドで動作し、Dock にアイコンは表示しません。
 
-**[macOS 版をダウンロード](https://github.com/SlippinDylan/Buckle/releases/latest)** · [開発ガイド](development.md)
+**[macOS 版をダウンロード](https://github.com/slippinstudio/Buckle/releases/latest)** · [開発ガイド](development.md)
 
 > [!NOTE]
 > この README は現在のソースコードの機能を説明しています。配布版の変更内容と制限は、各バージョンのリリースノートを確認してください。
@@ -16,7 +16,7 @@ Buckle は、システムツール、言語を指定したブラウザ起動、F
 
 **macOS 15 以降**の Apple Silicon または Intel Mac が必要です。CI のビルド対象は Universal 2 です。
 
-1. [GitHub の最新リリース](https://github.com/SlippinDylan/Buckle/releases/latest)の **Assets** から `Buckle-<version>.dmg` をダウンロードします。ソースコードのアーカイブは開発用で、インストーラではありません。
+1. [GitHub の最新リリース](https://github.com/slippinstudio/Buckle/releases/latest)の **Assets** から `Buckle-<version>.dmg` をダウンロードします。ソースコードのアーカイブは開発用で、インストーラではありません。
 2. 更新時は、起動中の Buckle のメニューから「終了」を選び、終了するまで待ちます。DMG を開き、`Buckle.app` を「アプリケーション」にドラッグし、必要に応じて旧版を置き換えます。
 3. `/Applications/Buckle.app` を開きます。Buckle はメニューバーに表示され、Dock アイコンは表示しません。インストールしたコピーは1つだけにしてください。
 4. メニューバーからツールを使い、Finder の右クリック機能を有効にします。5つの Finder 機能は初回はすべて無効で、以降は選択内容が保存されます。
@@ -27,7 +27,7 @@ Buckle は、システムツール、言語を指定したブラウザ起動、F
 > [!IMPORTANT]
 > ビルドは ad-hoc 署名で、公証されていません。ダウンロードしたビルドはシステム設定で実行の許可が必要な場合があります。更新後に権限の再許可が必要になる場合もあります。
 
-Homebrew でのインストールはまだ利用できません。[共通 Tap](https://github.com/SlippinDylan/homebrew-tap) で Buckle Cask が公開されるまでは DMG を使用してください。
+Homebrew でのインストールはまだ利用できません。[共通 Tap](https://github.com/slippinstudio/homebrew-tap) で Buckle Cask が公開されるまでは DMG を使用してください。
 
 ## アンインストールと再インストール
 
@@ -95,7 +95,7 @@ defaults delete studio.slippindylan.Buckle onboarding.dismissed
 Xcode 26 以降、Node.js、Python 3 が必要です。Debug ビルドに Apple 開発者アカウントは不要です。
 
 ```bash
-git clone https://github.com/SlippinDylan/Buckle.git
+git clone https://github.com/slippinstudio/Buckle.git
 cd Buckle
 bash Scripts/check.sh
 bash Scripts/build.sh Debug
@@ -119,4 +119,4 @@ open build/DerivedData/Build/Products/Debug/Buckle.app
 
 ## 開発ドキュメント
 
-[開発ガイド](development.md)（中国語）には、構成、検証、CI パッケージ作成、更新配信、署名、実機検証をまとめています。配布済みのインストーラは [GitHub Releases](https://github.com/SlippinDylan/Buckle/releases)、英語の変更履歴は[リリースノート](../CHANGELOG.md)を参照してください。
+[開発ガイド](development.md)（中国語）には、構成、検証、CI パッケージ作成、更新配信、署名、実機検証をまとめています。配布済みのインストーラは [GitHub Releases](https://github.com/slippinstudio/Buckle/releases)、英語の変更履歴は[リリースノート](../CHANGELOG.md)を参照してください。

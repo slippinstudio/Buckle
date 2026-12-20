@@ -24,7 +24,7 @@ import Testing
             try UpdateConfiguration(enabled: true, feed: "https://example.test/feed.xml", publicKey: invalidKey)
         }
     }
-    let feed = "https://slippindylan.github.io/homebrew-tap/buckle/appcast.xml"
+    let feed = "https://slippinstudio.github.io/homebrew-tap/buckle/appcast.xml"
     let config = try UpdateConfiguration(enabled: true, feed: feed, publicKey: key)
     let url = try #require(URL(string: feed))
     #expect(config == .enabled(feed: url, publicKey: Data(repeating: 3, count: 32)))

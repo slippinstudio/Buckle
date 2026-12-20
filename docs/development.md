@@ -114,7 +114,7 @@ PermissionFlow 固定版本的查找器在 native SwiftPM 测试中漏查测试 
 
 Buckle 使用独立的 Ed25519 密钥，不能复用其他 App 的更新私钥。1Password「开发」保险库的「Sparkle · Buckle」保存公钥、`SPARKLE_ED_PRIVATE_KEY` 和本机钥匙串账户名 `studio.slippindylan.Buckle`。公钥已写入 `App/Info.plist` 的 `SUPublicEDKey`，可以公开；私钥只能保存在钥匙串、1Password 和 GitHub Secret 中，不能进入仓库或日志。
 
-GitHub 仓库 `SlippinDylan/Buckle` 已配置 Secret `SPARKLE_ED_PRIVATE_KEY`、`HOMEBREW_TAP_TOKEN` 与普通 Variable `SPARKLE_PUBLIC_KEY`。更新发布工作流验证私钥推导出的公钥与 Variable、源码及实际发布 App 内的公钥一致，再签署更新包和清单。私钥通过标准输入传递给官方工具的 `--ed-key-file -`，不作为命令行参数；Tap Token 仅用于读取和提交更新宿主仓库。
+GitHub 仓库 `slippinstudio/Buckle` 已配置 Secret `SPARKLE_ED_PRIVATE_KEY`、`HOMEBREW_TAP_TOKEN` 与普通 Variable `SPARKLE_PUBLIC_KEY`。更新发布工作流验证私钥推导出的公钥与 Variable、源码及实际发布 App 内的公钥一致，再签署更新包和清单。私钥通过标准输入传递给官方工具的 `--ed-key-file -`，不作为命令行参数；Tap Token 仅用于读取和提交更新宿主仓库。
 
 密钥由校验 SHA256 后的官方 Sparkle 2.10.0 `generate_keys --account studio.slippindylan.Buckle` 生成。已从 1Password 读回核对，用导出的私钥签署测试归档，并验证公钥能验签、篡改后的归档验签失败。以后恢复或导出密钥时使用同一账户名，避免误用默认账户的密钥或替换既有更新身份。
 
@@ -122,7 +122,7 @@ GitHub 仓库 `SlippinDylan/Buckle` 已配置 Secret `SPARKLE_ED_PRIVATE_KEY`、
 
 `ApplicationUpdateController` 管理一个 Sparkle 标准更新器；主应用确认单实例后立即启动更新服务，不依赖用户激活应用或打开设置。设置窗口的通用页仅提供自动检查开关，手动检查更新统一放在关于页；自动检查开关直接读写 Sparkle 自己持久化的偏好，并通过主线程 KVO 更新界面，不在每次启动时覆盖用户选择。检查不可用时禁用入口，配置错误或启动失败在设置窗口中明确显示。网络错误及下载安装交给 Sparkle 原生界面。八种语言均补齐入口文本。
 
-统一使用 `APP_UPDATER_ENABLED` 构建设置写入包内 `AppUpdaterEnabled`，updater 创建前读取实际包内值。Debug、普通 CI 与测试 Package 禁用更新；正式 Release 启用更新及 HTTPS 地址 `https://slippindylan.github.io/homebrew-tap/buckle/appcast.xml`。`SURequireSignedFeed` 与 `SUVerifyUpdateBeforeExtraction` 始终开启。关于页在配置缺失或初始化失败时显示不可用原因；开发模式仍按既有约定不显示开发提示。
+统一使用 `APP_UPDATER_ENABLED` 构建设置写入包内 `AppUpdaterEnabled`，updater 创建前读取实际包内值。Debug、普通 CI 与测试 Package 禁用更新；正式 Release 启用更新及 HTTPS 地址 `https://slippinstudio.github.io/homebrew-tap/buckle/appcast.xml`。`SURequireSignedFeed` 与 `SUVerifyUpdateBeforeExtraction` 始终开启。关于页在配置缺失或初始化失败时显示不可用原因；开发模式仍按既有约定不显示开发提示。
 
 正式更新使用现有 `homebrew-tap` 的 GitHub Pages `docs/` 托管，安装包留在 GitHub Release：
 
@@ -131,7 +131,7 @@ GitHub 仓库 `SlippinDylan/Buckle` 已配置 Secret `SPARKLE_ED_PRIVATE_KEY`、
 3. 正式包使用 ad-hoc 签名和开启更新的 App，验证主应用／扩展身份、架构、版本和更新配置，生成 `Buckle-<version>.dmg`、SHA256 与匹配的英文说明。发行 job 再核对既有 tag 最终指向当前构建 SHA，兼容普通／附注 tag，拒绝移动 tag、覆盖工件或接受其他提交产物。只有全部检查通过才创建稳定 Release。
 4. 公开稳定 Release 创建成功后由发行流程主动触发 `Publish Update Feed`；手动发布也支持 `release` 事件，失败可在 main 输入既有标签单独重跑。GitHub 的 `GITHUB_TOKEN` 创建事件不会链式触发其他工作流，不能只依赖 Release 事件。私有仓库／预发布版本不生成公开分发元数据，不自动改变可见性。
 5. 同步工作流下载已发布原 DMG，不重建 App；核对公开稳定版、标签 manifest、包内 identity／版本／构建号／公钥／更新地址及 Sparkle 组件，验证私钥配对，再生成和验签最多保留三版的 appcast。由真实工件的版本、不可变下载 URL 和 SHA-256 生成 `Casks/buckle.rb`，只修改 Tap 的 Buckle feed、Buckle Cask 和 README 对应条目，不覆盖其他 App。推送冲突最多重试三次。
-6. GitHub Release、更新清单和 Homebrew 同步是不同结果。上线后需验收 Pages、真实旧版更新、网络失败、错误签名、偏好保留，以及 `brew install --cask slippindylan/tap/buckle`。源码接通不等于线上同步通过；必须核对真实 Release、Pages 和 Tap 后，才能声明该版本可更新或可通过 Homebrew 安装。
+6. GitHub Release、更新清单和 Homebrew 同步是不同结果。上线后需验收 Pages、真实旧版更新、网络失败、错误签名、偏好保留，以及 `brew install --cask slippinstudio/tap/buckle`。源码接通不等于线上同步通过；必须核对真实 Release、Pages 和 Tap 后，才能声明该版本可更新或可通过 Homebrew 安装。
 
 `Scripts/prepare-update.sh <专用归档目录> <HTTPS下载目录>` 也可用于只生成文件而不发布。先解析依赖，以环境变量提供私钥和公钥；目录只存待发布归档及同名发布说明，Sparkle 可能将旧归档移入 `old_updates/`。脚本先验签已有清单，再在临时目录生成和验签候选清单；`Scripts/update_feed.py` 对照原清单验证新版本与构建号都递增，已发布构建的版本、下载地址、归档签名和长度不能改变。同一安装包可重复生成，清单验证失败时保留原清单。修改生成的清单或说明后必须重新签名，不手工修改线上已签名文件。
 
