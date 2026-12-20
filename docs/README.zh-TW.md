@@ -7,7 +7,7 @@
 
 Buckle 是原生 macOS 選單列工具，提供系統工具、依語言啟動瀏覽器，以及常用的 Finder 右鍵操作。在背景執行，不顯示 Dock 圖示。
 
-**[下載 macOS 版本](https://github.com/SlippinDylan/Buckle/releases/latest)** · [開發指南](development.md)
+**[下載 macOS 版本](https://github.com/slippinstudio/Buckle/releases/latest)** · [開發指南](development.md)
 
 > [!NOTE]
 > 本文介紹目前原始碼中的功能。下載版本的具體變更與使用限制，請以對應版本的發行說明為準。
@@ -16,7 +16,7 @@ Buckle 是原生 macOS 選單列工具，提供系統工具、依語言啟動瀏
 
 需要 **macOS 15 或以上版本**，支援 Apple Silicon 與 Intel；CI 建置目標為 Universal 2。
 
-1. 前往 [GitHub 最新版本](https://github.com/SlippinDylan/Buckle/releases/latest)，在 **Assets** 中下載 `Buckle-<版本>.dmg`。原始碼壓縮檔供開發使用，不是安裝檔。
+1. 前往 [GitHub 最新版本](https://github.com/slippinstudio/Buckle/releases/latest)，在 **Assets** 中下載 `Buckle-<版本>.dmg`。原始碼壓縮檔供開發使用，不是安裝檔。
 2. 更新前，先在執行中的 Buckle 選單選擇「結束」，等待應用程式結束。開啟 DMG，將 `Buckle.app` 拖入「應用程式」，視需要取代舊版本。
 3. 開啟 `/Applications/Buckle.app`。Buckle 會顯示於選單列，不顯示 Dock 圖示；保留一份已安裝的應用程式。
 4. 透過選單列使用工具或開啟 Finder 右鍵功能。五項 Finder 功能首次使用時預設關閉，之後會保留選擇。
@@ -27,7 +27,7 @@ Buckle 是原生 macOS 選單列工具，提供系統工具、依語言啟動瀏
 > [!IMPORTANT]
 > 建置採用 ad-hoc 簽署，未經公證。下載的版本可能需要在系統設定中允許執行；更新後可能需要重新授權。
 
-目前尚無法透過 Homebrew 安裝。Buckle Cask 在[共用 Tap](https://github.com/SlippinDylan/homebrew-tap)發佈之前，請使用 DMG。
+目前尚無法透過 Homebrew 安裝。Buckle Cask 在[共用 Tap](https://github.com/slippinstudio/homebrew-tap)發佈之前，請使用 DMG。
 
 ## 解除安裝與重新安裝
 
@@ -95,7 +95,7 @@ defaults delete studio.slippindylan.Buckle onboarding.dismissed
 需要 Xcode 26 或以上版本、Node.js、Python 3。Debug 建置無須 Apple 開發者帳號。
 
 ```bash
-git clone https://github.com/SlippinDylan/Buckle.git
+git clone https://github.com/slippinstudio/Buckle.git
 cd Buckle
 bash Scripts/check.sh
 bash Scripts/build.sh Debug
@@ -119,4 +119,4 @@ open build/DerivedData/Build/Products/Debug/Buckle.app
 
 ## 開發文件
 
-[開發指南](development.md)包含架構、檢查、CI 打包、更新發佈、簽署與實機驗收說明。已發佈的安裝檔見 [GitHub Releases](https://github.com/SlippinDylan/Buckle/releases)；[版本變更說明](../CHANGELOG.md)統一使用英文。
+[開發指南](development.md)包含架構、檢查、CI 打包、更新發佈、簽署與實機驗收說明。已發佈的安裝檔見 [GitHub Releases](https://github.com/slippinstudio/Buckle/releases)；[版本變更說明](../CHANGELOG.md)統一使用英文。

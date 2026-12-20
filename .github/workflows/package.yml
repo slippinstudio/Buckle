@@ -52,12 +52,6 @@ jobs:
           python-version: '3.12'
       - name: Install packaging dependency
         run: python3 -m pip install 'dmgbuild==1.6.7'
-      - name: Report actual stage start
-        continue-on-error: true
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        env:
-          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
-        run: node .github/scripts/discord-notify.mjs --stage-start "Package"
       - name: Build and validate test app
         run: |
           set -euo pipefail

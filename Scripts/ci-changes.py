@@ -11,7 +11,7 @@ MANIFEST = 'Config/Release/manifest.json'
 
 
 def classify(paths, switch_only=False):
-    result = {'build': False, 'baseline': False, 'notifications': False}
+    result = {'build': False, 'baseline': False}
     for name in paths:
         path = PurePosixPath(name)
         if name == MANIFEST and switch_only:
@@ -28,12 +28,11 @@ def classify(paths, switch_only=False):
             result['baseline'] = True
         elif (name.startswith(('.github/workflows/', '.github/ISSUE_TEMPLATE/'))
               or name in {'.github/scripts/' + stem + suffix
-                          for stem in ('discord-notify', 'plan-release', 'release-notes', 'sync-version',
+                          for stem in ('plan-release', 'release-notes', 'sync-version',
                                        'update-key', 'update-tools', 'verify-bundle')
                           for suffix in ('.mjs', '.test.mjs')}
               or name in ('.github/PULL_REQUEST_TEMPLATE.md', '.github/CODEOWNERS')):
             result['baseline'] = True
-            result['notifications'] |= name == '.github/scripts/discord-notify.mjs'
         elif name in ('Scripts/check.py', 'Scripts/check-localizations.py', 'Scripts/sync-version.py',
                       'Scripts/release-notes.py', 'Scripts/ci-changes.py', 'Scripts/require-ci.py',
                       'Scripts/create-dmg.py', 'Scripts/create-dmg.sh', 'Scripts/prepare-update.sh',
@@ -52,11 +51,11 @@ def git(*args):
 
 def plan(event_name, event):
     if event_name == 'workflow_dispatch':
-        return {'build': True, 'baseline': True, 'notifications': True}
+        return {'build': True, 'baseline': True}
     if event_name == 'push':
         before, after = event['before'], event['after']
         if before == '0' * 40:
-            return {'build': True, 'baseline': True, 'notifications': True}
+            return {'build': True, 'baseline': True}
         comparison = (before, after)
     elif event_name == 'pull_request':
         before = event['pull_request']['base']['sha']

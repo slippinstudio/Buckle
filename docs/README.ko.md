@@ -7,7 +7,7 @@
 
 Buckle은 시스템 도구, 언어별 브라우저 실행, 자주 쓰는 Finder 작업을 모은 macOS 네이티브 메뉴 막대 앱입니다. Dock 아이콘 없이 백그라운드에서 실행됩니다.
 
-**[macOS 버전 다운로드](https://github.com/SlippinDylan/Buckle/releases/latest)** · [개발 가이드](development.md)
+**[macOS 버전 다운로드](https://github.com/slippinstudio/Buckle/releases/latest)** · [개발 가이드](development.md)
 
 > [!NOTE]
 > 이 README는 현재 소스 코드의 기능을 설명합니다. 다운로드한 버전의 변경 사항과 제한은 해당 릴리스 설명을 확인하세요.
@@ -16,7 +16,7 @@ Buckle은 시스템 도구, 언어별 브라우저 실행, 자주 쓰는 Finder 
 
 Apple Silicon 또는 Intel Mac의 **macOS 15 이상**이 필요합니다. CI 빌드 대상은 Universal 2입니다.
 
-1. [GitHub 최신 릴리스](https://github.com/SlippinDylan/Buckle/releases/latest)의 **Assets**에서 `Buckle-<version>.dmg`를 다운로드하세요. 소스 코드 압축 파일은 개발용이며 설치 파일이 아닙니다.
+1. [GitHub 최신 릴리스](https://github.com/slippinstudio/Buckle/releases/latest)의 **Assets**에서 `Buckle-<version>.dmg`를 다운로드하세요. 소스 코드 압축 파일은 개발용이며 설치 파일이 아닙니다.
 2. 업데이트할 때는 실행 중인 Buckle 메뉴에서 「종료」를 선택하고 종료될 때까지 기다리세요. DMG를 열어 `Buckle.app`을 「응용 프로그램」으로 드래그하고 필요하면 이전 버전을 교체하세요.
 3. `/Applications/Buckle.app`을 여세요. Buckle은 Dock 아이콘 없이 메뉴 막대에 표시됩니다. 설치된 앱은 하나만 유지하세요.
 4. 메뉴 막대에서 도구를 사용하거나 Finder 우클릭 기능을 켜세요. 다섯 가지 Finder 기능은 처음에 모두 꺼져 있으며 이후 선택이 저장됩니다.
@@ -27,7 +27,7 @@ Apple Silicon 또는 Intel Mac의 **macOS 15 이상**이 필요합니다. CI 빌
 > [!IMPORTANT]
 > 빌드는 ad-hoc 서명을 사용하며 공증되지 않았습니다. 다운로드한 빌드는 시스템 설정에서 실행 허용이 필요할 수 있고, 업데이트 후 권한을 다시 부여해야 할 수 있습니다.
 
-Homebrew 설치는 아직 제공되지 않습니다. [공유 Tap](https://github.com/SlippinDylan/homebrew-tap)에 Buckle Cask가 공개되기 전까지 DMG를 사용하세요.
+Homebrew 설치는 아직 제공되지 않습니다. [공유 Tap](https://github.com/slippinstudio/homebrew-tap)에 Buckle Cask가 공개되기 전까지 DMG를 사용하세요.
 
 ## 제거 및 재설치
 
@@ -95,7 +95,7 @@ defaults delete studio.slippindylan.Buckle onboarding.dismissed
 Xcode 26 이상, Node.js, Python 3이 필요합니다. Debug 빌드에는 Apple 개발자 계정이 필요 없습니다.
 
 ```bash
-git clone https://github.com/SlippinDylan/Buckle.git
+git clone https://github.com/slippinstudio/Buckle.git
 cd Buckle
 bash Scripts/check.sh
 bash Scripts/build.sh Debug
@@ -119,4 +119,4 @@ open build/DerivedData/Build/Products/Debug/Buckle.app
 
 ## 개발 문서
 
-[개발 가이드](development.md)(중국어)에서 구조, 검사, CI 패키징, 업데이트 배포, 서명, 실제 기기 검증을 확인할 수 있습니다. 배포된 설치 파일은 [GitHub Releases](https://github.com/SlippinDylan/Buckle/releases), 영어 변경 내역은 [릴리스 설명](../CHANGELOG.md)을 참고하세요.
+[개발 가이드](development.md)(중국어)에서 구조, 검사, CI 패키징, 업데이트 배포, 서명, 실제 기기 검증을 확인할 수 있습니다. 배포된 설치 파일은 [GitHub Releases](https://github.com/slippinstudio/Buckle/releases), 영어 변경 내역은 [릴리스 설명](../CHANGELOG.md)을 참고하세요.

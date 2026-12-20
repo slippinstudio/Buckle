@@ -6,4 +6,4 @@ DEVELOPMENT_TEAM =
 ENABLE_HARDENED_RUNTIME = YES
 SWIFT_COMPILATION_MODE = wholemodule
 APP_UPDATER_ENABLED = YES
-BUCKLE_UPDATE_FEED_URL = https:/$()/slippindylan.github.io/homebrew-tap/buckle/appcast.xml
+BUCKLE_UPDATE_FEED_URL = https:/$()/slippinstudio.github.io/homebrew-tap/buckle/appcast.xml

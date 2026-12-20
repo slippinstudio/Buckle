@@ -77,12 +77,6 @@ jobs:
         with:
           ref: ${{ env.RELEASE_SHA }}
           persist-credentials: false
-      - name: Report actual stage start
-        continue-on-error: true
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        env:
-          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
-        run: node .github/scripts/discord-notify.mjs --stage-start "Release"
       - name: Verify signing readiness before building the updater-enabled app
         env:
           SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
@@ -117,11 +111,6 @@ jobs:
             build/SHA256SUMS
           if-no-files-found: error
           retention-days: 7
-      - name: Report installer ready
-        continue-on-error: true
-        env:
-          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
-        run: node .github/scripts/discord-notify.mjs --stage-result Release success
 
   publish:
     name: Publish GitHub Release
@@ -155,11 +144,6 @@ jobs:
         run: |
           gh release create "v$VERSION" "build/release-assets/Buckle-$VERSION.dmg" build/release-assets/SHA256SUMS \
             --target "$RELEASE_SHA" --title "Buckle $VERSION" --latest --notes-file build/expected-release-notes.md
-      - name: Report publication before requesting distribution
-        continue-on-error: true
-        env:
-          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
-        run: node .github/scripts/discord-notify.mjs --publication-success
 
   request-distribution:
     name: Request distribution synchronization

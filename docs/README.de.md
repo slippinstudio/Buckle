@@ -7,7 +7,7 @@
 
 Buckle ist eine native macOS-Menüleisten-App für Systemwerkzeuge, Browserstarts in einer anderen Sprache und häufige Finder-Aktionen. Sie läuft im Hintergrund ohne Dock-Symbol.
 
-**[Für macOS herunterladen](https://github.com/SlippinDylan/Buckle/releases/latest)** · [Entwicklungsleitfaden](development.md)
+**[Für macOS herunterladen](https://github.com/slippinstudio/Buckle/releases/latest)** · [Entwicklungsleitfaden](development.md)
 
 > [!NOTE]
 > Diese README beschreibt den aktuellen Quellcode. Für heruntergeladene Versionen gelten die Änderungen und Einschränkungen in den jeweiligen Versionshinweisen.
@@ -16,7 +16,7 @@ Buckle ist eine native macOS-Menüleisten-App für Systemwerkzeuge, Browserstart
 
 Erfordert **macOS 15 oder neuer** auf Apple Silicon oder Intel. CI-Builds zielen auf Universal 2.
 
-1. Lade `Buckle-<version>.dmg` unter **Assets** der [neuesten GitHub-Version](https://github.com/SlippinDylan/Buckle/releases/latest) herunter. Die Quellcodearchive dienen der Entwicklung und sind keine Installationspakete.
+1. Lade `Buckle-<version>.dmg` unter **Assets** der [neuesten GitHub-Version](https://github.com/slippinstudio/Buckle/releases/latest) herunter. Die Quellcodearchive dienen der Entwicklung und sind keine Installationspakete.
 2. Wähle bei einem Update zuerst „Beenden“ im Menü des laufenden Buckle und warte auf das Ende. Öffne das DMG und ziehe `Buckle.app` nach „Programme“. Ersetze bei Bedarf die bisherige Kopie.
 3. Öffne `/Applications/Buckle.app`. Buckle erscheint in der Menüleiste ohne Dock-Symbol. Behalte nur eine installierte Kopie.
 4. Nutze die Werkzeuge oder aktiviere Finder-Aktionen über die Menüleiste. Alle fünf Finder-Aktionen sind anfangs ausgeschaltet; deine Auswahl wird gespeichert.
@@ -27,7 +27,7 @@ Wenn du den Einrichtungsassistenten noch nicht geschlossen oder abgeschlossen ha
 > [!IMPORTANT]
 > Die Builds sind ad-hoc-signiert und nicht notarisiert. Heruntergeladene Builds benötigen möglicherweise eine Freigabe in den Systemeinstellungen; nach einem Update können erneute Berechtigungen nötig sein.
 
-Die Installation über Homebrew ist noch nicht verfügbar. Verwende die DMG, bis der Buckle-Cask im [gemeinsamen Tap](https://github.com/SlippinDylan/homebrew-tap) veröffentlicht wurde.
+Die Installation über Homebrew ist noch nicht verfügbar. Verwende die DMG, bis der Buckle-Cask im [gemeinsamen Tap](https://github.com/slippinstudio/homebrew-tap) veröffentlicht wurde.
 
 ## Deinstallieren und neu installieren
 
@@ -95,7 +95,7 @@ Die Screenshots zeigen die englische Oberfläche und können von deiner installi
 Erfordert Xcode 26 oder neuer, Node.js und Python 3. Für Debug-Builds ist kein Apple-Entwickleraccount nötig.
 
 ```bash
-git clone https://github.com/SlippinDylan/Buckle.git
+git clone https://github.com/slippinstudio/Buckle.git
 cd Buckle
 bash Scripts/check.sh
 bash Scripts/build.sh Debug
@@ -119,4 +119,4 @@ open build/DerivedData/Build/Products/Debug/Buckle.app
 
 ## Entwicklerdokumentation
 
-Der [Entwicklungsleitfaden](development.md) (Chinesisch) beschreibt Architektur, Prüfungen, CI-Paketierung, Updates, Signierung und Tests auf echten Macs. Veröffentlichte Installationspakete findest du unter [GitHub Releases](https://github.com/SlippinDylan/Buckle/releases); die [Versionshinweise](../CHANGELOG.md) werden auf Englisch gepflegt.
+Der [Entwicklungsleitfaden](development.md) (Chinesisch) beschreibt Architektur, Prüfungen, CI-Paketierung, Updates, Signierung und Tests auf echten Macs. Veröffentlichte Installationspakete findest du unter [GitHub Releases](https://github.com/slippinstudio/Buckle/releases); die [Versionshinweise](../CHANGELOG.md) werden auf Englisch gepflegt.

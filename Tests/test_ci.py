@@ -26,16 +26,14 @@ class CIClassificationTests(unittest.TestCase):
         paths = ['README.md', 'README.zh-CN.md', 'docs/development.md',
                  'docs/images/readme/example.png', 'AGENTS.md', 'App/AGENTS.md',
                  '.gitignore', '.editorconfig', '.vscode/settings.json', 'LICENSE']
-        self.assertEqual(changes.classify(paths), {'build': False, 'baseline': False, 'notifications': False})
+        self.assertEqual(changes.classify(paths), {'build': False, 'baseline': False})
 
     def test_infrastructure_runs_checks_without_building_app(self):
         for path in ('CHANGELOG.md', '.github/workflows/ci.yml', '.github/workflows/package.yml',
                      'Scripts/create-dmg.py', '.github/scripts/release-notes.mjs', 'Scripts/release-preflight.py',
                      'Scripts/distribution.py', 'Tests/test_distribution.py', 'Config/DMG/settings.py'):
             with self.subTest(path=path):
-                self.assertEqual(changes.classify([path]), {'build': False, 'baseline': True, 'notifications': False})
-        self.assertEqual(changes.classify(['.github/scripts/discord-notify.mjs']),
-                         {'build': False, 'baseline': True, 'notifications': True})
+                self.assertEqual(changes.classify([path]), {'build': False, 'baseline': True})
 
     def test_app_inputs_unknown_paths_and_mixed_changes_build(self):
         for path in ('App/Main.swift', 'App/Help.md', 'App/Localizable.xcstrings', 'Example.icon/icon.json',
@@ -47,7 +45,7 @@ class CIClassificationTests(unittest.TestCase):
 
     def test_manual_and_first_push_request_full_validation(self):
         for event_name, event in (('workflow_dispatch', {}), ('push', {'before': '0' * 40, 'after': 'abc'})):
-            self.assertEqual(changes.plan(event_name, event), {'build': True, 'baseline': True, 'notifications': True})
+            self.assertEqual(changes.plan(event_name, event), {'build': True, 'baseline': True})
         with self.assertRaises(ValueError):
             changes.plan('issues', {})
 

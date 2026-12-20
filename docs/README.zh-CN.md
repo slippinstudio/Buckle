@@ -7,7 +7,7 @@
 
 Buckle 是原生 macOS 菜单栏工具，提供系统工具、按语言启动浏览器，以及常用的访达右键操作。后台运行，不显示 Dock 图标。
 
-**[下载 macOS 版本](https://github.com/SlippinDylan/Buckle/releases/latest)** · [开发指南](development.md)
+**[下载 macOS 版本](https://github.com/slippinstudio/Buckle/releases/latest)** · [开发指南](development.md)
 
 > [!NOTE]
 > 本文介绍当前源码中的功能。下载版本的具体变化和使用限制，请以对应版本的发布说明为准。
@@ -16,7 +16,7 @@ Buckle 是原生 macOS 菜单栏工具，提供系统工具、按语言启动浏
 
 需要 **macOS 15 或更新版本**，支持 Apple Silicon 和 Intel；CI 构建目标为 Universal 2。
 
-1. 前往 [GitHub 最新发布](https://github.com/SlippinDylan/Buckle/releases/latest)，在 **Assets** 中下载 `Buckle-<版本>.dmg`。源码压缩包供开发使用，不是安装包。
+1. 前往 [GitHub 最新发布](https://github.com/slippinstudio/Buckle/releases/latest)，在 **Assets** 中下载 `Buckle-<版本>.dmg`。源码压缩包供开发使用，不是安装包。
 2. 更新前，先在已运行 Buckle 的菜单中选择「退出」，等待应用结束。打开 DMG，将 `Buckle.app` 拖入「应用程序」，按需替换旧版本。
 3. 打开 `/Applications/Buckle.app`。Buckle 会显示在菜单栏，不显示 Dock 图标；保留一份已安装的应用。
 4. 通过菜单栏使用工具或开启访达右键功能。五项访达功能首次使用时默认关闭，之后会保留选择。
@@ -27,7 +27,7 @@ Buckle 是原生 macOS 菜单栏工具，提供系统工具、按语言启动浏
 > [!IMPORTANT]
 > 构建采用 ad-hoc 签名，未经公证。下载的构建可能需要在系统设置中允许运行；更新后可能需要重新授权。
 
-目前尚不能通过 Homebrew 安装。Buckle Cask 在[共享 Tap](https://github.com/SlippinDylan/homebrew-tap)发布之前，请使用 DMG。
+目前尚不能通过 Homebrew 安装。Buckle Cask 在[共享 Tap](https://github.com/slippinstudio/homebrew-tap)发布之前，请使用 DMG。
 
 ## 卸载与重新安装
 
@@ -95,7 +95,7 @@ defaults delete studio.slippindylan.Buckle onboarding.dismissed
 需要 Xcode 26 或更新版本、Node.js、Python 3。Debug 构建无需 Apple 开发者账号。
 
 ```bash
-git clone https://github.com/SlippinDylan/Buckle.git
+git clone https://github.com/slippinstudio/Buckle.git
 cd Buckle
 bash Scripts/check.sh
 bash Scripts/build.sh Debug
@@ -119,4 +119,4 @@ open build/DerivedData/Build/Products/Debug/Buckle.app
 
 ## 开发文档
 
-[开发指南](development.md)包含架构、检查、CI 打包、更新发布、签名与实机验收说明。已发布的安装包见 [GitHub Releases](https://github.com/SlippinDylan/Buckle/releases)；[版本变更说明](../CHANGELOG.md)统一使用英文。
+[开发指南](development.md)包含架构、检查、CI 打包、更新发布、签名与实机验收说明。已发布的安装包见 [GitHub Releases](https://github.com/slippinstudio/Buckle/releases)；[版本变更说明](../CHANGELOG.md)统一使用英文。

@@ -83,7 +83,7 @@ assert host_info['SUVerifyUpdateBeforeExtraction'] is True
 flag = host_info[sys.argv[3]]
 assert type(flag) is bool or flag in ('YES', 'NO')
 if flag is True or flag == 'YES':
-    assert host_info['SUFeedURL'] == 'https://slippindylan.github.io/homebrew-tap/buckle/appcast.xml'
+    assert host_info['SUFeedURL'] == 'https://slippinstudio.github.io/homebrew-tap/buckle/appcast.xml'
 result = subprocess.run(['codesign', '-d', '--entitlements', ':-', str(extension)], check=True, capture_output=True)
 entitlements = plistlib.loads(result.stdout)
 assert entitlements['com.apple.security.app-sandbox'] is True
