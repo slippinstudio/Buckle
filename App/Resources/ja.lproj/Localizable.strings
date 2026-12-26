@@ -108,7 +108,6 @@
 "finder.directory.unavailable" = "フォルダ情報を読み取れません";
 "finder.copyPath.failed" = "パスをコピーできませんでした";
 "finder.copyPath.failed.help" = "パスはコピーされていません。再試行してください。ほかのアプリがクリップボードを変更した可能性があります。";
-"airdrop.busy" = "AirDrop の共有セッションが開いています。完了するか閉じてから、もう一度お試しください。";
 "permissions.finderAutomation.title" = "Finder のオートメーション";
 "permissions.systemEvents.title" = "System Events のオートメーション";
 "permissions.automation.required" = "Finder で移動するには %@ の権限が必要です。「許可する」をクリックして進み、許可後に移動をやり直してください。";

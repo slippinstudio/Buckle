@@ -108,7 +108,6 @@
 "finder.directory.unavailable" = "Ordnerinformationen nicht verfügbar";
 "finder.copyPath.failed" = "Pfade konnten nicht kopiert werden";
 "finder.copyPath.failed.help" = "Die Pfade wurden nicht kopiert. Versuche es erneut; eine andere App könnte die Zwischenablage geändert haben.";
-"airdrop.busy" = "Eine AirDrop-Freigabe ist bereits geöffnet. Beende oder schließe sie, bevor du es erneut versuchst.";
 "permissions.finderAutomation.title" = "Finder-Automatisierung";
 "permissions.systemEvents.title" = "System Events-Automatisierung";
 "permissions.automation.required" = "Buckle benötigt Zugriff auf %@, um Dateien im Finder zu bewegen. Klicke auf „Autorisieren“ und versuche das Bewegen nach der Freigabe erneut.";

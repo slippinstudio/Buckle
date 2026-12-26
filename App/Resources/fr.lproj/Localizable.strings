@@ -108,7 +108,6 @@
 "finder.directory.unavailable" = "Informations du dossier indisponibles";
 "finder.copyPath.failed" = "Impossible de copier les chemins";
 "finder.copyPath.failed.help" = "Les chemins n’ont pas été copiés. Réessayez ; une autre app a peut-être modifié le presse-papiers.";
-"airdrop.busy" = "Une session de partage AirDrop est déjà ouverte. Terminez-la ou fermez-la avant de réessayer.";
 "permissions.finderAutomation.title" = "Automatisation du Finder";
 "permissions.systemEvents.title" = "Automatisation de System Events";
 "permissions.automation.required" = "Buckle a besoin de l’accès à %@ pour déplacer les fichiers dans le Finder. Cliquez sur Autoriser pour continuer, puis relancez le déplacement une fois l’accès accordé.";

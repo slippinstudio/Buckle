@@ -108,7 +108,6 @@
 "finder.directory.unavailable" = "無法讀取檔案夾資訊";
 "finder.copyPath.failed" = "未能拷貝路徑";
 "finder.copyPath.failed.help" = "路徑未拷貝成功，請重試；其他 App 可能已更改剪貼簿。";
-"airdrop.busy" = "已有 AirDrop 分享正在進行，請完成或關閉後再試。";
 "permissions.finderAutomation.title" = "Finder 自動化";
 "permissions.systemEvents.title" = "System Events 自動化";
 "permissions.automation.required" = "Buckle 需要%@權限才能在 Finder 搬移檔案。按一下「前往授權」繼續，完成後請重新搬移。";

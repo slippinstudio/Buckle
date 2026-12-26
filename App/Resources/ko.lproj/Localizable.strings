@@ -108,7 +108,6 @@
 "finder.directory.unavailable" = "폴더 정보를 읽을 수 없음";
 "finder.copyPath.failed" = "경로를 복사하지 못했습니다";
 "finder.copyPath.failed.help" = "경로가 복사되지 않았습니다. 다시 시도하세요. 다른 앱이 클립보드를 변경했을 수 있습니다.";
-"airdrop.busy" = "AirDrop 공유 세션이 이미 열려 있습니다. 완료하거나 닫은 후 다시 시도하세요.";
 "permissions.finderAutomation.title" = "Finder 자동화";
 "permissions.systemEvents.title" = "System Events 자동화";
 "permissions.automation.required" = "Finder에서 파일을 이동하려면 %@ 권한이 필요합니다. 권한 허용을 클릭하여 진행한 뒤 이동을 다시 실행하세요.";

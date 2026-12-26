@@ -108,7 +108,6 @@
 "finder.directory.unavailable" = "无法读取文件夹信息";
 "finder.copyPath.failed" = "未能复制路径";
 "finder.copyPath.failed.help" = "路径未复制成功，请重试；其他应用可能已更改剪贴板。";
-"airdrop.busy" = "已有隔空投送分享正在进行，请完成或关闭后重试。";
 "permissions.finderAutomation.title" = "访达自动化";
 "permissions.systemEvents.title" = "System Events 自动化";
 "permissions.automation.required" = "Buckle 需要%@权限，才能在访达中执行移动。点击“去授权”继续，完成后请重新执行移动。";

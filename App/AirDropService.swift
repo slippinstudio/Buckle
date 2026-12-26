@@ -9,7 +9,9 @@ protocol AirDropPresenting {
 
 @MainActor
 final class AirDropService: AirDropPresenting {
-    private var session: AirDropSession?
+    private static let maxRetainedSessions = 5
+    private static let staleSessionTimeout: TimeInterval = 300
+    private var sessions: [AirDropSession] = []
     private let makeService: () -> NSSharingService?
     private let perform: (NSSharingService, [URL]) -> Void
     private let reportError: (Error) -> Void
@@ -32,11 +34,6 @@ final class AirDropService: AirDropPresenting {
     }
 
     func present(_ urls: [URL]) async throws {
-        guard session == nil else {
-            throw NSError(
-                domain: "Buckle.AirDrop", code: 2,
-                userInfo: [NSLocalizedDescriptionKey: localized("airdrop.busy")])
-        }
         guard let service = makeService() else {
             throw NSError(
                 domain: "Buckle.AirDrop", code: 1,
@@ -50,17 +47,32 @@ final class AirDropService: AirDropPresenting {
                 domain: "Buckle.AirDrop", code: 1,
                 userInfo: [NSLocalizedDescriptionKey: localized("airdrop.unavailable")])
         }
+        pruneSessions()
         let session = AirDropSession(service: service) { [weak self] session, error in
-            guard let self, self.session === session else { return }
-            self.session = nil
+            guard let self else { return }
+            self.sessions.removeAll { $0 === session }
             if let error, (error as? CocoaError)?.code != .userCancelled { self.reportError(error) }
         }
-        self.session = session
+        // Detach the oldest uncompleted session so missed AppKit callbacks cannot leak unboundedly.
+        while sessions.count >= Self.maxRetainedSessions {
+            let evicted = sessions.removeFirst()
+            evicted.detach()
+        }
+        sessions.append(session)
         service.delegate = session
         logger.info("AirDrop perform begin; items=\(urls.count)")
         perform(service, urls)
         // Returning completes the shortcut request, not the file transfer.
         logger.info("AirDrop perform returned")
+    }
+
+    private func pruneSessions() {
+        let now = ProcessInfo.processInfo.systemUptime
+        sessions.removeAll { session in
+            guard now - session.startedAt >= Self.staleSessionTimeout else { return false }
+            session.detach()
+            return true
+        }
     }
     private nonisolated static func requestFileAccess(_ urls: [URL]) throws {
         // Capability checks only preflight protected folders; open the user-selected items first
@@ -85,12 +97,19 @@ final class AirDropService: AirDropPresenting {
 @MainActor
 private final class AirDropSession: NSObject, NSSharingServiceDelegate {
     private let service: NSSharingService
+    let startedAt: TimeInterval
     private var completion: ((AirDropSession, Error?) -> Void)?
     private let logger = Logger(subsystem: "studio.slippindylan.Buckle", category: "AirDrop")
 
     init(service: NSSharingService, completion: @escaping (AirDropSession, Error?) -> Void) {
         self.service = service
+        self.startedAt = ProcessInfo.processInfo.systemUptime
         self.completion = completion
+    }
+
+    func detach() {
+        completion = nil
+        if service.delegate === self { service.delegate = nil }
     }
 
     func sharingService(_ sharingService: NSSharingService, willShareItems items: [Any]) {
@@ -111,8 +130,8 @@ private final class AirDropSession: NSObject, NSSharingServiceDelegate {
     private func finish(error: Error?) {
         guard let completion else { return }
         self.completion = nil
-        // AppKit can pass a different service wrapper; this delegate identifies the request.
-        service.delegate = nil
+        // AppKit can pass a different service wrapper; only clear delegate if this session still owns it.
+        if service.delegate === self { service.delegate = nil }
         completion(self, error)
     }
 }

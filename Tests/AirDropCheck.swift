@@ -29,22 +29,17 @@ enum AirDropCheck {
         try await controller.present(urls)
         precondition(starts == 1, "Presentation must return without an end callback")
         guard let firstDelegate = service.delegate else { preconditionFailure("Session delegate was not retained") }
-        do {
-            try await controller.present(urls)
-            preconditionFailure("A second sharing window was opened")
-        } catch { precondition((error as NSError).code == 2) }
-        precondition(starts == 1)
-
-        // Real AirDrop callbacks can carry another wrapper, even when the original service is retained.
-        firstDelegate.sharingService?(callbackService, didShareItems: [])
-        precondition(service.delegate == nil)
+        // A missed AppKit callback must not block subsequent AirDrop requests.
         try await controller.present(urls)
+        precondition(starts == 2, "Second presentation should succeed without waiting for the first callback")
         guard let secondDelegate = service.delegate else { preconditionFailure("Second session was not retained") }
         precondition(firstDelegate !== secondDelegate)
+        // Real AirDrop callbacks can carry another wrapper, even when the original service is retained.
         firstDelegate.sharingService?(
             callbackService, didFailToShareItems: [], error: CocoaError(.fileReadNoPermission))
         precondition(service.delegate === secondDelegate, "A late callback detached a newer session")
-        precondition(errors.isEmpty)
+        precondition(errors.count == 1)
+        errors.removeAll()
         secondDelegate.sharingService?(callbackService, didFailToShareItems: [], error: CocoaError(.userCancelled))
         precondition(errors.isEmpty && service.delegate == nil)
 

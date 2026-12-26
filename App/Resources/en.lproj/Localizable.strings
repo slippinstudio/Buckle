@@ -108,7 +108,6 @@
 "finder.directory.unavailable" = "Folder information unavailable";
 "finder.copyPath.failed" = "Could not copy paths";
 "finder.copyPath.failed.help" = "The paths were not copied. Try again; another app may have changed the clipboard.";
-"airdrop.busy" = "An AirDrop sharing session is already open. Finish or close it before trying again.";
 "permissions.finderAutomation.title" = "Finder Automation";
 "permissions.systemEvents.title" = "System Events Automation";
 "permissions.automation.required" = "Buckle needs %@ access to move files in Finder. Click Authorize to continue, then try the move again.";

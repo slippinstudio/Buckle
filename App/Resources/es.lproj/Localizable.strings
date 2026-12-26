@@ -108,7 +108,6 @@
 "finder.directory.unavailable" = "Información de la carpeta no disponible";
 "finder.copyPath.failed" = "No se pudieron copiar las rutas";
 "finder.copyPath.failed.help" = "Las rutas no se han copiado. Vuelve a intentarlo; otra app podría haber cambiado el portapapeles.";
-"airdrop.busy" = "Ya hay una sesión de AirDrop abierta. Finalízala o ciérrala antes de volver a intentarlo.";
 "permissions.finderAutomation.title" = "Automatización de Finder";
 "permissions.systemEvents.title" = "Automatización de System Events";
 "permissions.automation.required" = "Buckle necesita acceso a %@ para trasladar archivos en Finder. Haz clic en Autorizar para continuar y vuelve a intentar el traslado después.";
