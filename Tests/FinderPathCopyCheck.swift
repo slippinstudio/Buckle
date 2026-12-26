@@ -6,6 +6,7 @@ import os.lock
 enum FinderPathCopyCheck {
     @MainActor static func main() async throws {
         try await verifyNewTextFileCallbacks()
+        try await verifyMissingMoveKeyIsolation()
         try await verifyBackgroundMenuCallbacks()
         try await verifyConcurrentMenuPublication()
         try verifySharedLanguage()
@@ -26,6 +27,21 @@ enum FinderPathCopyCheck {
         print(
             "Finder proxy menu actions preserve signed snapshots, reject stale tags, and accept background callbacks without changing the user clipboard."
         )
+    }
+
+    @MainActor private static func verifyMissingMoveKeyIsolation() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { do { try FileManager.default.removeItem(at: root) } catch { preconditionFailure("\(error)") } }
+        let store = FinderConfigurationStore(directory: root.appendingPathComponent("configuration"))
+        try store.save(
+            FinderConfiguration(
+                airDropEnabled: true, terminalEnabled: true, copyPathEnabled: true, moveEnabled: true))
+        let finder = BuckleFinderSync(observeDirectories: { _ in })
+        let menu = finder.makeMenu(for: .items([root]), store: store)
+        precondition(menu.items.count == 4, "Missing move key must not drop other menu actions")
+        let enabledActions = menu.items.filter { $0.isEnabled && $0.action != nil }
+        precondition(enabledActions.count == 3, "AirDrop, Terminal and Copy Path must remain enabled")
     }
 
     @MainActor private static func verifyNewTextFileCallbacks() async throws {

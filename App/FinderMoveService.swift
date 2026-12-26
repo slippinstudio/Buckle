@@ -171,13 +171,27 @@ actor FinderMoveRunner {
 
         on prepareFinder(destinationFolder)
             tell application id "com.apple.finder"
-                if (count of Finder windows) is 0 then
-                    set moveWindow to make new Finder window to destinationFolder
-                else
-                    set moveWindow to front Finder window
-                    set target of moveWindow to destinationFolder
+                set moveWindow to missing value
+                repeat with candidateWindow in Finder windows
+                    try
+                        if (not (collapsed of candidateWindow)) and ((target of candidateWindow as alias) is destinationFolder) then
+                            set moveWindow to candidateWindow
+                            exit repeat
+                        end if
+                    end try
+                end repeat
+                if moveWindow is missing value then
+                    if (count of Finder windows) is 0 then
+                        set moveWindow to make new Finder window to destinationFolder
+                    else
+                        set moveWindow to front Finder window
+                        set target of moveWindow to destinationFolder
+                    end if
                 end if
                 set moveWindowID to id of moveWindow
+                try
+                    set collapsed of moveWindow to false
+                end try
                 set index of moveWindow to 1
                 set selection to {}
                 activate
@@ -201,16 +215,20 @@ actor FinderMoveRunner {
             return {windowID, currentFolder, insertionFolder, isFront, hasSheet, focusedRole, my readClipboardCount()}
         end readContext
 
+        on shortcutsDictionaryBlocks(shortcuts)
+            if shortcuts is missing value then return false
+            if not ((shortcuts's isKindOfClass:(current application's NSDictionary)) as boolean) then return true
+            return ((shortcuts's |count|() as integer) > 0)
+        end shortcutsDictionaryBlocks
+
         on hasCustomShortcuts()
-            -- User key equivalents can change what Command-Option-V does; never guess their intent.
+            -- Fail closed on any custom or malformed NSUserKeyEquivalents so we never misinterpret a remapped menu command.
             set defaults to current application's NSUserDefaults's standardUserDefaults()
             repeat with domainName in {current application's NSGlobalDomain, "com.apple.finder"}
                 set settings to defaults's persistentDomainForName:(domainName as text)
                 if settings is not missing value then
                     set shortcuts to settings's objectForKey:"NSUserKeyEquivalents"
-                    if shortcuts is not missing value then
-                        if (shortcuts's |count|() as integer) > 0 then return true
-                    end if
+                    if my shortcutsDictionaryBlocks(shortcuts) then return true
                 end if
             end repeat
             return false

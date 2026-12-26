@@ -147,6 +147,7 @@ enum FinderMoveCheck {
         try await verifyPermissionStates()
         try await verifyPermissionRequestDuringRefresh()
         try await verifyDispatchGuards()
+        try await verifyCustomShortcutMatching()
         // Compile the real script, then exercise its early guard without navigating Finder or writing the clipboard.
         let script = root.appendingPathComponent("move.applescript")
         try FinderMoveRunner.script.write(to: script, atomically: true, encoding: .utf8)
@@ -331,6 +332,50 @@ enum FinderMoveCheck {
             let result = try await CommandRunner.run(
                 "/usr/bin/osascript", arguments: ["-l", "AppleScript", "-e", script, "destination", "42"])
             precondition(result.trimmingCharacters(in: .whitespacesAndNewlines) == expected, name)
+        }
+    }
+
+    private static func verifyCustomShortcutMatching() async throws {
+        // Exercise the real shortcutsDictionaryBlocks handler from FinderMoveRunner.script,
+        // including empty, non-empty, localized Move titles, and malformed plist values.
+        let harness =
+            FinderMoveRunner.script
+            .replacingOccurrences(of: "on run argv", with: "on unusedRun(argv)")
+            .replacingOccurrences(of: "end run", with: "end unusedRun")
+                + """
+
+                on run argv
+                    set entryKind to item 1 of argv
+                    if entryKind is "missing" then
+                        set candidate to missing value
+                    else if entryKind is "empty" then
+                        set candidate to current application's NSDictionary's dictionary()
+                    else if entryKind is "dict" then
+                        set candidate to current application's NSDictionary's dictionaryWithObject:(item 3 of argv) forKey:(item 2 of argv)
+                    else if entryKind is "data" then
+                        set candidate to current application's NSData's |data|()
+                    else
+                        set candidate to current application's NSArray's array()
+                    end if
+                    return (my shortcutsDictionaryBlocks(candidate)) as text
+                end run
+                """
+        let cases: [(String, String, String, String)] = [
+            ("missing", "", "", "false"),
+            ("empty", "", "", "false"),
+            ("dict", "Move 2 Items Here", "^@~v", "true"),
+            ("dict", "将2个项目移到这里", "^@~v", "true"),
+            ("dict", "New Tab", "@t", "true"),
+            ("data", "", "", "true"),
+            ("array", "", "", "true"),
+        ]
+        for (entryKind, title, value, expected) in cases {
+            let output = try await CommandRunner.run(
+                "/usr/bin/osascript", arguments: ["-l", "AppleScript", "-e", harness, entryKind, title, value]
+            ).trimmingCharacters(in: .whitespacesAndNewlines)
+            precondition(
+                output == expected,
+                "Shortcuts (\(entryKind), \(title), \(value)) expected \(expected), got \(output)")
         }
     }
 

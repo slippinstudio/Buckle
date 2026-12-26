@@ -130,18 +130,25 @@ final class BuckleFinderSync: FIFinderSync {
                 }
             }
             if configuration.moveEnabled, let directory {
-                let item = NSMenuItem(
-                    title: localized("finder.move.title", language: language), action: #selector(performAction(_:)),
-                    keyEquivalent: "")
-                item.target = self
-                item.image = FinderAction.move.menuImage()
-                item.isEnabled = NSPasteboard.general.canReadObject(
-                    forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
-                let request = try FinderActionRequest(
-                    action: .move, files: [directory], clipboardChangeCount: NSPasteboard.general.changeCount
-                ).signed(using: store.loadMoveKey()).url()
-                item.tag = register(.open(request), in: &actions)
-                menu.addItem(item)
+                do {
+                    let key = try store.loadMoveKey()
+                    let request = try FinderActionRequest(
+                        action: .move, files: [directory], clipboardChangeCount: NSPasteboard.general.changeCount
+                    ).signed(using: key).url()
+                    let item = NSMenuItem(
+                        title: localized("finder.move.title", language: language), action: #selector(performAction(_:)),
+                        keyEquivalent: "")
+                    item.target = self
+                    item.image = FinderAction.move.menuImage()
+                    item.isEnabled = NSPasteboard.general.canReadObject(
+                        forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
+                    item.tag = register(.open(request), in: &actions)
+                    menu.addItem(item)
+                } catch {
+                    logger.error(
+                        "Could not prepare move request: \(error.localizedDescription, privacy: .private)")
+                    addUnavailableItem(to: menu, language: language)
+                }
             }
         } catch {
             logger.error("Could not create Finder menu: \(error.localizedDescription, privacy: .private)")
