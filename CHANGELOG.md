@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-27
+
+### Changed
+- Replaced the custom Finder action icons for Open in Terminal, Copy Path, Move Items Here, and New Text File with native SF Symbols on colored rounded-rectangle badges; AirDrop continues using the system icon.
+- Updated the idle menu-bar icon to a cleaner Lucide puzzle template glyph.
+
+### Fixed
+- Prevented a missing or unreadable move-signing key from disabling other Finder context-menu actions.
+- Reused matching non-collapsed Finder windows when moving items, unminimized selected targets, and guarded against malformed shortcut preference values.
+- Prevented missed macOS AirDrop sharing callbacks from permanently blocking subsequent AirDrop requests.
+- Limited Dock middle-click edge sampling to the active Dock orientation and refreshed it dynamically when the Dock moves.
+- Atomically pruned expired entries from the New Text File replay journal using a dedicated lock file while keeping damaged journals fail-closed.
+
 ## [0.4.1] - 2026-11-24
 
 ### Changed
