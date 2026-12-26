@@ -48,6 +48,7 @@ final class DockMiddleClickController {
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     @ObservationIgnored private var suspended = false
     @ObservationIgnored private var dockPID: pid_t?
+    @ObservationIgnored private var dockOrientation: String?
     @ObservationIgnored private var isConfirming = false
     @ObservationIgnored private let confirmation: any DockQuitConfirming
     private static let preferenceKey = "dock.middleClick.enabled"
@@ -158,6 +159,11 @@ final class DockMiddleClickController {
             dockPID = pid
             invalidateCandidates()
         }
+        let orientation = UserDefaults(suiteName: "com.apple.dock")?.string(forKey: "orientation") ?? "bottom"
+        if dockOrientation != orientation {
+            dockOrientation = orientation
+            invalidateCandidates()
+        }
         if tap == nil, !startTap() {
             status = inputMonitoringGranted() ? .unavailable : .inputMonitoringRequired
             return
@@ -166,7 +172,7 @@ final class DockMiddleClickController {
         reconcileCancelledRelease()
         let accepting = !isConfirming
         mailbox.state.withLock { $0.click.accepting = accepting }
-        startSampling()
+        startSampling(orientation: orientation)
     }
 
     private func startTap() -> Bool {
@@ -291,7 +297,7 @@ final class DockMiddleClickController {
         }
     }
 
-    private func startSampling() {
+    private func startSampling(orientation: String) {
         guard timer == nil else { return }
         let mailbox = mailbox
         var displayCount: UInt32 = 0
@@ -304,10 +310,18 @@ final class DockMiddleClickController {
         timer.setEventHandler {
             let generation = mailbox.state.withLock { $0.generation }
             let point = CGEvent(source: nil)?.location
-            // Avoid AX IPC for ordinary pointer movement away from every display edge.
+            // Only sample when the pointer is within 180pt of the active Dock edge.
+            let edgeMargin: CGFloat = 180
             let nearEdge =
                 point.map { point in
-                    displays.contains { $0.contains(point) && !$0.insetBy(dx: 300, dy: 300).contains(point) }
+                    displays.contains { display in
+                        guard display.contains(point) else { return false }
+                        switch orientation {
+                        case "left": return point.x - display.minX <= edgeMargin
+                        case "right": return display.maxX - point.x <= edgeMargin
+                        default: return display.maxY - point.y <= edgeMargin
+                        }
+                    }
                 } ?? false
             let snapshot = nearEdge ? Self.snapshot(at: point) : nil
             mailbox.state.withLock { state in
