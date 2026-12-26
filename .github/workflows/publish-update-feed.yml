@@ -104,7 +104,7 @@ jobs:
         with:
           repository: slippinstudio/homebrew-tap
           ref: main
-          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          ssh-key: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
           path: build/homebrew-tap
       - name: Generate and verify signed update feed
         env:
