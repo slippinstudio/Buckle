@@ -48,7 +48,7 @@ Buckle 的以下运行数据尤其需要保留。这里展示的是非沙盒主 
 | Finder 菜单配置 | `~/Library/Application Support/Buckle/Finder/menus.json` | 五项开关与运行语言 |
 | 移动请求密钥 | 同目录 `move-request.key` | 既有请求认证身份；删除会改变行为 |
 | 文本新建请求密钥 | 同目录 `new-text-file-request.key` | 独立请求认证身份，不是构建缓存 |
-| 文本新建已消费记录 | 同目录 `new-text-file-consumed.log` | 跨重启防重放的追加记录，不裁剪；损坏时保留并停止创建，不可按日志清理 |
+| 文本新建已消费记录 | 同目录 `new-text-file-consumed.log` 与锁文件 `new-text-file-consumed.lock` | 跨重启防重放记录（过期条目自动原子裁剪）；损坏时保留并停止创建，不可按日志清理 |
 | 配置恢复备份 | 同目录 `menus-backup-<UUID>.json` | 用户确认恢复前保留的原配置 |
 | 内存窗口恢复记录 | `~/Library/Application Support/Buckle/MemoryPanel/pending.plist` | 原系统设置的唯一恢复记录 |
 | 鼠标工具待恢复记录 | `~/Library/Application Support/Buckle/MouseReset/pending.json` | 中断操作后需要恢复的应用名单 |

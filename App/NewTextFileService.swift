@@ -49,7 +49,7 @@ actor NewTextFileService {
         else { throw NewTextFileError.directoryChanged }
 
         // Persist consumption before the side effect. A crash may lose this click, never repeat it.
-        try consume(target.requestID, in: store.directory)
+        try consume(target.requestID, in: store.directory, now: now)
         var number = 1
         while true {
             let name = number == 1 ? baseName + ".txt" : "\(baseName) \(number).txt"
@@ -83,23 +83,96 @@ actor NewTextFileService {
         }
     }
 
-    private func consume(_ id: UUID, in directory: URL) throws {
+    private func consume(_ id: UUID, in directory: URL, now: Date) throws {
+        // Coordinate concurrent callers on a stable lock file so atomic journal replacement never splits locks.
+        let lockFile = directory.appendingPathComponent("new-text-file-consumed.lock")
+        let lockFD = open(lockFile.path, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        guard lockFD >= 0 else { throw finderFileError() }
+        defer { close(lockFD) }
+        guard flock(lockFD, LOCK_EX) == 0 else { throw finderFileError() }
+        defer { flock(lockFD, LOCK_UN) }
+
         let file = directory.appendingPathComponent("new-text-file-consumed.log")
-        let fd = open(file.path, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0o600)
-        guard fd >= 0 else { throw finderFileError() }
-        defer { close(fd) }
-        guard flock(fd, LOCK_EX) == 0 else { throw finderFileError() }
-        defer { flock(fd, LOCK_UN) }
-        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: false)
-        let data = try handle.readToEnd() ?? Data()
+        let nowSeconds = Int64(now.timeIntervalSince1970)
+        let expiresAt = nowSeconds + Int64(FinderNewTextFileRequest.lifetime) + 60
+        let fileExists: Bool
+        let data: Data
+        let readFD = open(file.path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
+        if readFD >= 0 {
+            defer { close(readFD) }
+            fileExists = true
+            let handle = FileHandle(fileDescriptor: readFD, closeOnDealloc: false)
+            data = try handle.readToEnd() ?? Data()
+        } else if errno == ENOENT {
+            fileExists = false
+            data = Data()
+        } else {
+            throw finderFileError()
+        }
+
         guard let text = String(data: data, encoding: .utf8), text.isEmpty || text.hasSuffix("\n") else {
             throw NewTextFileError.journalDamaged
         }
+        var retained: [(id: UUID, expiresAt: Int64?)] = []
+        var droppedExpired = false
         for line in text.split(separator: "\n", omittingEmptySubsequences: false).dropLast() {
-            guard let previous = UUID(uuidString: String(line)) else { throw NewTextFileError.journalDamaged }
-            guard previous != id else { throw NewTextFileError.alreadyConsumed }
+            let parts = line.split(separator: " ", omittingEmptySubsequences: true)
+            if parts.count == 1, let previous = UUID(uuidString: String(parts[0])) {
+                retained.append((previous, nil))
+            } else if parts.count == 2, let previous = UUID(uuidString: String(parts[0])),
+                let entryExpiry = Int64(parts[1])
+            {
+                if entryExpiry < nowSeconds {
+                    droppedExpired = true
+                } else {
+                    retained.append((previous, entryExpiry))
+                }
+            } else {
+                throw NewTextFileError.journalDamaged
+            }
         }
-        try finderWriteAll(fd, data: Data((id.uuidString + "\n").utf8))
+        if retained.contains(where: { $0.id == id }) {
+            throw NewTextFileError.alreadyConsumed
+        }
+
+        if droppedExpired || !fileExists {
+            retained.append((id, expiresAt))
+            let encoded = retained.map { entry in
+                if let expiry = entry.expiresAt {
+                    return "\(entry.id.uuidString) \(expiry)\n"
+                }
+                return "\(entry.id.uuidString)\n"
+            }.joined()
+            try replaceJournalAtomically(file: file, in: directory, data: Data(encoded.utf8))
+        } else {
+            let fd = open(file.path, O_WRONLY | O_APPEND | O_NOFOLLOW | O_CLOEXEC)
+            guard fd >= 0 else { throw finderFileError() }
+            defer { close(fd) }
+            try finderWriteAll(fd, data: Data("\(id.uuidString) \(expiresAt)\n".utf8))
+            guard fsync(fd) == 0 else { throw finderFileError() }
+        }
+    }
+
+    private func replaceJournalAtomically(file: URL, in directory: URL, data: Data) throws {
+        let temp = directory.appendingPathComponent("new-text-file-consumed.\(UUID().uuidString).tmp")
+        let fd = open(temp.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        guard fd >= 0 else { throw finderFileError() }
+        var fdOpen = true
+        var shouldUnlink = true
+        defer {
+            if fdOpen { _ = close(fd) }
+            if shouldUnlink { _ = unlink(temp.path) }
+        }
+        try finderWriteAll(fd, data: data)
         guard fsync(fd) == 0 else { throw finderFileError() }
+        // Release ownership before closing so a failed close is never retried on a potentially reused fd.
+        fdOpen = false
+        guard close(fd) == 0 else { throw finderFileError() }
+        guard rename(temp.path, file.path) == 0 else { throw finderFileError() }
+        shouldUnlink = false
+        let dirFD = open(directory.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard dirFD >= 0 else { throw finderFileError() }
+        defer { close(dirFD) }
+        guard fsync(dirFD) == 0 else { throw finderFileError() }
     }
 }

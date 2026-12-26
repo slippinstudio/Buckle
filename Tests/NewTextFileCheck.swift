@@ -147,6 +147,16 @@ enum NewTextFileCheck {
         } catch CocoaError.featureUnsupported {}
         try store.save(FinderConfiguration(newTextFileEnabled: true))
         let journal = store.directory.appendingPathComponent("new-text-file-consumed.log")
+        let expiredID = UUID()
+        let expiredTimestamp = Int64(now.timeIntervalSince1970) - 10
+        try Data("\(expiredID.uuidString) \(expiredTimestamp)\n".utf8).write(to: journal)
+        _ = try await creator.create(request(), baseName: "New", store: store, now: now)
+        let prunedText = try String(contentsOf: journal, encoding: .utf8)
+        precondition(!prunedText.contains(expiredID.uuidString), "Expired journal entry was not pruned")
+        let tempFiles = try FileManager.default.contentsOfDirectory(atPath: store.directory.path)
+            .filter { $0.hasSuffix(".tmp") }
+        precondition(tempFiles.isEmpty, "Atomic journal replacement left a temporary file behind")
+
         try Data("partial-record".utf8).write(to: journal)
         do {
             _ = try await creator.create(request(), baseName: "New", store: store, now: now)
@@ -159,7 +169,7 @@ enum NewTextFileCheck {
             preconditionFailure("Damaged key silently replaced")
         } catch CocoaError.fileReadCorruptFile {}
         print(
-            "Text creation preserves existing files, authenticates requests, rejects replay across reopen/concurrency, and fails closed on stale directories and damaged records."
+            "Text creation preserves existing files, authenticates requests, rejects replay across reopen/concurrency, atomically prunes expired entries, and fails closed on stale directories and damaged records."
         )
     }
 }
