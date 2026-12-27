@@ -3,8 +3,11 @@ import BucklePermissionSupport
 
 @MainActor
 final class ApplicationSettingsWindowController: NSWindowController, NSToolbarDelegate {
+    private static let contentWidth: CGFloat = 400
+    private static let minimumContentHeight: CGFloat = 450
     private let settingsViewController: ApplicationSettingsViewController
     private let settingsToolbar = NSToolbar(identifier: "application-settings")
+    private var lastFittingHeight: CGFloat = minimumContentHeight
 
     init(
         memoryPanel: SystemMemoryPanel, finder: FinderExtensionController,
@@ -20,7 +23,7 @@ final class ApplicationSettingsWindowController: NSWindowController, NSToolbarDe
             styleMask: [.titled, .closable], backing: .buffered, defer: false)
         window.contentViewController = settingsViewController
         window.setContentSize(NSSize(width: 400, height: 450))
-        window.title = ""
+        window.title = localized("settings.window.title")
         window.titleVisibility = .visible
         window.titlebarAppearsTransparent = true
         window.isReleasedWhenClosed = false
@@ -38,6 +41,65 @@ final class ApplicationSettingsWindowController: NSWindowController, NSToolbarDe
         window.titlebarSeparatorStyle = .none
         settingsToolbar.selectedItemIdentifier =
             ApplicationSettingsViewController.Category.general.toolbarItemIdentifier
+        settingsViewController.onPreferredHeightChanged = { [weak self] height in
+            self?.resizeWindow(toFit: height)
+        }
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleWindowScreenChange(_:)),
+            name: NSWindow.didChangeScreenNotification,
+            object: window
+        )
+    }
+
+    @objc private func handleWindowScreenChange(_ notification: Notification) {
+        resizeWindow(toFit: lastFittingHeight)
+    }
+
+    private func resizeWindow(toFit fittingHeight: CGFloat) {
+        guard let window, fittingHeight.isFinite, fittingHeight > 0 else { return }
+        lastFittingHeight = fittingHeight
+        let visibleFrame = window.screen?.visibleFrame ?? NSScreen.main?.visibleFrame
+        let chromeHeight = window.frameRect(
+            forContentRect: NSRect(x: 0, y: 0, width: Self.contentWidth, height: 100)
+        ).height - 100
+        let maxAllowedContentHeight: CGFloat
+        if let visibleFrame {
+            maxAllowedContentHeight = max(0, min(720, visibleFrame.height - chromeHeight - 24))
+        } else {
+            maxAllowedContentHeight = 720
+        }
+        let effectiveMinHeight = min(Self.minimumContentHeight, maxAllowedContentHeight)
+        let contentHeight = min(max(effectiveMinHeight, fittingHeight), maxAllowedContentHeight)
+        let targetMinSize = NSSize(width: Self.contentWidth, height: effectiveMinHeight)
+        if abs(window.contentMinSize.height - targetMinSize.height) > 0.5
+            || abs(window.contentMinSize.width - targetMinSize.width) > 0.5 {
+            window.contentMinSize = targetMinSize
+        }
+
+        let oldFrame = window.frame
+        let contentRect = NSRect(x: 0, y: 0, width: Self.contentWidth, height: contentHeight)
+        var newFrame = window.frameRect(forContentRect: contentRect)
+        newFrame.origin.x = oldFrame.origin.x
+        newFrame.origin.y = oldFrame.maxY - newFrame.height
+        if let visibleFrame {
+            if newFrame.minY < visibleFrame.minY {
+                newFrame.origin.y = visibleFrame.minY
+            }
+            if newFrame.maxY > visibleFrame.maxY {
+                newFrame.origin.y = visibleFrame.maxY - newFrame.height
+            }
+            if newFrame.maxX > visibleFrame.maxX {
+                newFrame.origin.x = visibleFrame.maxX - newFrame.width
+            }
+            if newFrame.minX < visibleFrame.minX {
+                newFrame.origin.x = visibleFrame.minX
+            }
+        }
+        guard abs(oldFrame.height - newFrame.height) > 0.5
+            || abs(oldFrame.origin.x - newFrame.origin.x) > 0.5
+            || abs(oldFrame.origin.y - newFrame.origin.y) > 0.5 else { return }
+        window.setFrame(newFrame, display: true, animate: false)
     }
 
     @available(*, unavailable)
@@ -48,8 +110,9 @@ final class ApplicationSettingsWindowController: NSWindowController, NSToolbarDe
         if let category {
             settingsViewController.selectCategory(category)
             settingsToolbar.selectedItemIdentifier = category.toolbarItemIdentifier
+        } else {
+            settingsViewController.refresh()
         }
-        settingsViewController.refresh()
         settingsViewController.refreshPermissionStatus()
         if !window.isVisible { window.center() }
         NSApp.activate()

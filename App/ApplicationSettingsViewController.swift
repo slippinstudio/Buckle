@@ -58,7 +58,9 @@ final class ApplicationSettingsViewController: NSViewController {
     private let presentError: @MainActor (Error, NSWindow?) -> Void
     private static let presetMouseResetWaitSeconds = [0, 1, 2, 3, 5, 10, 15, 30, 60]
     private let contentStack = NSStackView()
+    private let documentView = SettingsDocumentView()
     var onChange: (() -> Void)?
+    var onPreferredHeightChanged: ((CGFloat) -> Void)?
     private var loginStatus: SMAppService.Status
     private(set) var selectedCategory = Category.general
 
@@ -111,7 +113,7 @@ final class ApplicationSettingsViewController: NSViewController {
         scroll.autohidesScrollers = true
         scroll.translatesAutoresizingMaskIntoConstraints = false
         root.addSubview(scroll)
-        let document = SettingsDocumentView()
+        let document = documentView
         document.translatesAutoresizingMaskIntoConstraints = false
         scroll.documentView = document
         contentStack.orientation = .vertical
@@ -169,6 +171,7 @@ final class ApplicationSettingsViewController: NSViewController {
             _ = finder.isBusy
             _ = updates.canCheck
             _ = updates.checkSchedule
+            _ = updates.automaticallyInstallsUpdates
             _ = updates.state
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in
@@ -189,6 +192,10 @@ final class ApplicationSettingsViewController: NSViewController {
         case .mouseReset: showMouseReset()
         case .permissions: showPermissions()
         case .about: showAbout()
+        }
+        view.layoutSubtreeIfNeeded()
+        if view.window != nil && view.bounds.width > 0 {
+            onPreferredHeightChanged?(documentView.fittingSize.height + 1)
         }
     }
 
@@ -397,7 +404,7 @@ final class ApplicationSettingsViewController: NSViewController {
         picker.isEnabled = updates.isAvailable && !lifecycle.terminationRequested
         picker.setAccessibilityLabel(localized("update.schedule.title"))
         let groups: [[UpdateCheckSchedule]] = [
-            [.silent, .onLaunch],
+            [.onLaunch],
             [.daily, .weekly, .monthly],
             [.never],
         ]
@@ -406,7 +413,6 @@ final class ApplicationSettingsViewController: NSViewController {
             for schedule in group {
                 let title: String
                 switch schedule {
-                case .silent: title = localized("update.schedule.silent")
                 case .onLaunch: title = localized("update.schedule.onLaunch")
                 case .daily: title = localized("update.schedule.daily")
                 case .weekly: title = localized("update.schedule.weekly")
@@ -418,11 +424,23 @@ final class ApplicationSettingsViewController: NSViewController {
                 if schedule == updates.checkSchedule { picker.select(picker.lastItem) }
             }
         }
+        let controlsEnabled = updates.isAvailable && !lifecycle.terminationRequested
+        let autoInstallAvailable = controlsEnabled && updates.checkSchedule != .never
+        let autoInstallToggle = toggle(
+            localized("update.autoInstall.title"),
+            enabled: updates.checkSchedule != .never && updates.automaticallyInstallsUpdates,
+            action: #selector(changeAutoInstallUpdates(_:)),
+            available: autoInstallAvailable
+        )
         var rows = [
             settingRow(
                 localized("update.schedule.title"),
                 subtitle: localized("update.schedule.help"),
-                control: picker)
+                control: picker),
+            settingRow(
+                localized("update.autoInstall.title"),
+                subtitle: localized("update.autoInstall.help"),
+                control: autoInstallToggle),
         ]
         if let status = updates.status { rows.append(noticeRow(status, color: .systemRed)) }
         return rows
@@ -581,6 +599,10 @@ final class ApplicationSettingsViewController: NSViewController {
         let control = button("", action: action)
         permissionGuidance.configure(control, status: status)
         if case .granted = status { return grantedStatus(control.title) }
+        if case .notGranted = status {
+            control.bezelColor = .controlAccentColor
+            control.contentTintColor = nil
+        }
         control.isEnabled =
             !lifecycle.terminationRequested && !memoryPanel.isOpening && !memoryPanel.isCheckingPermissions
         if case .checking = status { control.isEnabled = false }
@@ -599,8 +621,10 @@ final class ApplicationSettingsViewController: NSViewController {
         case .missing: control = button(localized("finder.show.app"), action: #selector(showApplication))
         case .unregistered, .disabled:
             control = button(localized("finder.enable"), action: #selector(enableFinder))
+            control.bezelColor = .controlAccentColor
         case .invalidConfiguration:
             control = button(localized("finder.configuration.restore"), action: #selector(restoreFinder(_:)))
+            control.bezelColor = .controlAccentColor
         case .failed: control = button(localized("finder.retry"), action: #selector(checkFinder))
         }
         control.isEnabled = !finder.isBusy && !lifecycle.terminationRequested
@@ -656,29 +680,40 @@ final class ApplicationSettingsViewController: NSViewController {
             label.alignment = .center
             views.append(label)
         }
-        if let copyright = Bundle.main.object(forInfoDictionaryKey: "NSHumanReadableCopyright") as? String {
-            let label = description(copyright)
-            label.font = .systemFont(ofSize: 12)
-            label.textColor = .tertiaryLabelColor
-            label.alignment = .center
-            views.append(label)
-        }
+        let currentYear = max(2024, Calendar(identifier: .gregorian).component(.year, from: Date()))
+        let copyrightText = currentYear > 2024
+            ? "Copyright © 2024-\(currentYear) SlippinDylan Studio"
+            : "Copyright © 2024 SlippinDylan Studio"
+        let copyrightLabel = description(copyrightText)
+        copyrightLabel.font = .systemFont(ofSize: 12)
+        copyrightLabel.textColor = .tertiaryLabelColor
+        copyrightLabel.alignment = .center
+        copyrightLabel.translatesAutoresizingMaskIntoConstraints = false
+
         let stack = NSStackView(views: views)
         stack.orientation = .vertical
         stack.alignment = .centerX
         stack.spacing = 10
         stack.setCustomSpacing(16, after: versionBadge)
-        stack.setCustomSpacing(20, after: check)
         stack.translatesAutoresizingMaskIntoConstraints = false
         let container = NSView()
         container.addSubview(stack)
+        container.addSubview(copyrightLabel)
         contentStack.addArrangedSubview(container)
+        let containerHeightConstraint = container.heightAnchor.constraint(greaterThanOrEqualToConstant: 413)
+        containerHeightConstraint.priority = .defaultHigh
         NSLayoutConstraint.activate([
             stack.centerXAnchor.constraint(equalTo: container.centerXAnchor),
             stack.centerYAnchor.constraint(equalTo: container.centerYAnchor),
+            stack.topAnchor.constraint(greaterThanOrEqualTo: container.topAnchor),
             stack.leadingAnchor.constraint(greaterThanOrEqualTo: container.leadingAnchor),
             stack.trailingAnchor.constraint(lessThanOrEqualTo: container.trailingAnchor),
-            container.heightAnchor.constraint(equalTo: view.heightAnchor, constant: -37),
+            copyrightLabel.centerXAnchor.constraint(equalTo: container.centerXAnchor),
+            copyrightLabel.topAnchor.constraint(greaterThanOrEqualTo: stack.bottomAnchor, constant: 12),
+            copyrightLabel.leadingAnchor.constraint(greaterThanOrEqualTo: container.leadingAnchor),
+            copyrightLabel.trailingAnchor.constraint(lessThanOrEqualTo: container.trailingAnchor),
+            copyrightLabel.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+            containerHeightConstraint,
             container.widthAnchor.constraint(equalTo: contentStack.widthAnchor),
         ])
     }
@@ -842,10 +877,15 @@ final class ApplicationSettingsViewController: NSViewController {
 
     @objc private func approveLogin() { loginItemService.openSystemSettings() }
     @objc private func changeUpdateSchedule(_ sender: NSPopUpButton) {
+        guard !lifecycle.terminationRequested else { return }
         guard let rawValue = sender.selectedItem?.representedObject as? String,
             let schedule = UpdateCheckSchedule(rawValue: rawValue)
         else { preconditionFailure("Update schedule menu items must identify a supported schedule") }
         updates.setCheckSchedule(schedule)
+    }
+    @objc private func changeAutoInstallUpdates(_ sender: NSSwitch) {
+        guard !lifecycle.terminationRequested else { return }
+        updates.setAutomaticallyInstallsUpdates(sender.state == .on)
     }
     @objc private func checkUpdates() { updates.checkForUpdates() }
     func requestPermission(_ requirement: PermissionRequirement, from view: NSView) {

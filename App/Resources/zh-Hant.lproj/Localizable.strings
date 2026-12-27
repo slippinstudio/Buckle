@@ -37,8 +37,7 @@
 "finder.retry" = "重新檢查";
 "update.check" = "檢查更新…";
 "update.schedule.title" = "檢查更新";
-"update.schedule.help" = "設定檢查或自動安裝 Buckle 新版本的頻率。";
-"update.schedule.silent" = "自動靜默更新";
+"update.schedule.help" = "設定自動檢查 Buckle 新版本的頻率。";
 "update.schedule.onLaunch" = "啟動時";
 "update.schedule.daily" = "每日一次";
 "update.schedule.weekly" = "每週一次";
@@ -174,3 +173,6 @@
 "dock.quit.force.button" = "強制結束";
 "dock.force.confirm.title" = "強制結束「%@」？";
 "dock.force.confirm.help" = "未儲存的內容可能遺失。此操作結束所選 App，不保證結束其獨立背景服務。";
+"settings.window.title" = "Buckle 設定";
+"update.autoInstall.title" = "自動安裝更新";
+"update.autoInstall.help" = "下載完成後在背景自動靜默安裝更新";

@@ -13,15 +13,19 @@ final class ApplicationUpdateController {
     private(set) var state: State = .disabled
     private(set) var canCheck = false
     private(set) var checkSchedule: UpdateCheckSchedule
+    private(set) var automaticallyInstallsUpdates: Bool
     @ObservationIgnored private var controller: SPUStandardUpdaterController?
     @ObservationIgnored private var observations: Set<AnyCancellable> = []
+    @ObservationIgnored private var isApplyingPreferences = false
     @ObservationIgnored private let bundle: Bundle
     @ObservationIgnored private let defaults: UserDefaults
 
     init(bundle: Bundle = .main, defaults: UserDefaults = .standard) {
         self.bundle = bundle
         self.defaults = defaults
-        self.checkSchedule = UpdateCheckSchedule.load(from: defaults)
+        let initial = UpdateCheckSchedule.loadPreferences(from: defaults)
+        self.checkSchedule = initial.schedule
+        self.automaticallyInstallsUpdates = initial.autoInstall
     }
 
     func start() {
@@ -35,7 +39,7 @@ final class ApplicationUpdateController {
             guard case .enabled = configuration else { return }
             let controller = SPUStandardUpdaterController(
                 startingUpdater: false, updaterDelegate: nil, userDriverDelegate: nil)
-            applySchedule(checkSchedule, to: controller.updater)
+            applyPreferences(to: controller.updater)
             try controller.updater.start()
             self.controller = controller
             state = .ready
@@ -46,12 +50,21 @@ final class ApplicationUpdateController {
             controller.updater.publisher(for: \.canCheckForUpdates)
                 .sink { [weak self] in self?.canCheck = $0 }
                 .store(in: &observations)
-            // Keep update.checkSchedule in sync when users opt into auto-updates inside Sparkle's own alert.
             controller.updater.publisher(for: \.automaticallyDownloadsUpdates)
                 .dropFirst()
-                .sink { [weak self] automaticallyDownloads in
-                    guard let self, automaticallyDownloads, self.checkSchedule != .silent else { return }
-                    self.setCheckSchedule(.silent)
+                .sink { [weak self] value in
+                    guard let self, !self.isApplyingPreferences else { return }
+                    if self.checkSchedule == .never {
+                        if value, let updater = self.controller?.updater {
+                            self.isApplyingPreferences = true
+                            defer { self.isApplyingPreferences = false }
+                            updater.automaticallyDownloadsUpdates = false
+                        }
+                        return
+                    }
+                    guard value != self.automaticallyInstallsUpdates else { return }
+                    self.automaticallyInstallsUpdates = value
+                    self.defaults.set(value, forKey: UpdateCheckSchedule.autoInstallDefaultsKey)
                 }
                 .store(in: &observations)
         } catch is UpdateConfiguration.ConfigurationError {
@@ -73,22 +86,34 @@ final class ApplicationUpdateController {
     var isAvailable: Bool { controller != nil }
 
     func checkForUpdates() {
-        NSApp.activate(ignoringOtherApps: true)
-        controller?.checkForUpdates(nil)
+        guard let controller else { return }
+        NSApplication.shared.activate()
+        controller.checkForUpdates(nil)
     }
 
     func setCheckSchedule(_ schedule: UpdateCheckSchedule) {
         checkSchedule = schedule
         schedule.save(to: defaults)
         if let updater = controller?.updater {
-            applySchedule(schedule, to: updater)
+            applyPreferences(to: updater)
         }
     }
 
-    private func applySchedule(_ schedule: UpdateCheckSchedule, to updater: SPUUpdater) {
-        updater.automaticallyChecksForUpdates = schedule.automaticallyChecksForUpdates
-        updater.automaticallyDownloadsUpdates = schedule.automaticallyDownloadsUpdates
-        if let interval = schedule.updateCheckInterval {
+    func setAutomaticallyInstallsUpdates(_ enabled: Bool) {
+        automaticallyInstallsUpdates = enabled
+        defaults.set(enabled, forKey: UpdateCheckSchedule.autoInstallDefaultsKey)
+        if let updater = controller?.updater {
+            applyPreferences(to: updater)
+        }
+    }
+
+    private func applyPreferences(to updater: SPUUpdater) {
+        isApplyingPreferences = true
+        defer { isApplyingPreferences = false }
+        let effectiveAutoInstall = checkSchedule != .never && automaticallyInstallsUpdates
+        updater.automaticallyChecksForUpdates = checkSchedule.automaticallyChecksForUpdates
+        updater.automaticallyDownloadsUpdates = effectiveAutoInstall
+        if let interval = checkSchedule.updateCheckInterval {
             updater.updateCheckInterval = interval
         }
     }

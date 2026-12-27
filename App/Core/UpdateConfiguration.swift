@@ -28,7 +28,6 @@ enum UpdateConfiguration: Equatable {
 }
 
 enum UpdateCheckSchedule: String, CaseIterable, Sendable {
-    case silent
     case onLaunch
     case daily
     case weekly
@@ -36,6 +35,7 @@ enum UpdateCheckSchedule: String, CaseIterable, Sendable {
     case never
 
     static let defaultsKey = "update.checkSchedule"
+    static let autoInstallDefaultsKey = "update.automaticallyInstalls"
     private static let legacyAutomaticChecksKey = "SUEnableAutomaticChecks"
     private static let dailyInterval: TimeInterval = 86_400
     private static let weeklyInterval: TimeInterval = 604_800
@@ -43,16 +43,14 @@ enum UpdateCheckSchedule: String, CaseIterable, Sendable {
 
     var automaticallyChecksForUpdates: Bool {
         switch self {
-        case .silent, .daily, .weekly, .monthly: true
+        case .daily, .weekly, .monthly: true
         case .onLaunch, .never: false
         }
     }
 
-    var automaticallyDownloadsUpdates: Bool { self == .silent }
-
     var updateCheckInterval: TimeInterval? {
         switch self {
-        case .silent, .daily: Self.dailyInterval
+        case .daily: Self.dailyInterval
         case .weekly: Self.weeklyInterval
         case .monthly: Self.monthlyInterval
         case .onLaunch, .never: nil
@@ -62,16 +60,47 @@ enum UpdateCheckSchedule: String, CaseIterable, Sendable {
     var checksOnLaunch: Bool { self == .onLaunch }
 
     static func load(from defaults: UserDefaults = .standard) -> UpdateCheckSchedule {
-        if let rawValue = defaults.string(forKey: defaultsKey),
-            let schedule = UpdateCheckSchedule(rawValue: rawValue)
+        loadPreferences(from: defaults).schedule
+    }
+
+    static func loadPreferences(
+        from defaults: UserDefaults = .standard
+    ) -> (schedule: UpdateCheckSchedule, autoInstall: Bool) {
+        let rawValue = defaults.string(forKey: defaultsKey)
+        let migratedFromSilent = rawValue == "silent"
+
+        let schedule: UpdateCheckSchedule
+        if migratedFromSilent {
+            schedule = .weekly
+        } else if let rawValue, let parsed = UpdateCheckSchedule(rawValue: rawValue) {
+            schedule = parsed
+        } else if let automaticChecks = defaults.object(forKey: legacyAutomaticChecksKey) as? Bool,
+            !automaticChecks
         {
-            return schedule
+            schedule = .never
+        } else {
+            schedule = .weekly
         }
-        if defaults.object(forKey: legacyAutomaticChecksKey) as? Bool == true {
-            return .daily
+
+        // SUAutomaticallyUpdate is intentionally not migrated because auto-install is opt-in (default false).
+        let hasExplicitAutoInstall = defaults.object(forKey: autoInstallDefaultsKey) != nil
+        let autoInstall: Bool
+        if hasExplicitAutoInstall {
+            autoInstall = defaults.bool(forKey: autoInstallDefaultsKey)
+        } else if migratedFromSilent {
+            autoInstall = true
+        } else {
+            autoInstall = false
         }
-        // Keep automatic update checks opt-in to match Info.plist (SUEnableAutomaticChecks = false).
-        return .never
+
+        if migratedFromSilent {
+            schedule.save(to: defaults)
+            if !hasExplicitAutoInstall {
+                defaults.set(autoInstall, forKey: autoInstallDefaultsKey)
+            }
+        }
+
+        return (schedule, autoInstall)
     }
 
     func save(to defaults: UserDefaults = .standard) {

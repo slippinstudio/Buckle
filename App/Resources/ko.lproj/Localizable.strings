@@ -37,8 +37,7 @@
 "finder.retry" = "다시 확인";
 "update.check" = "업데이트 확인…";
 "update.schedule.title" = "업데이트 확인";
-"update.schedule.help" = "Buckle의 새 버전을 확인하거나 자동 업데이트하는 빈도를 설정합니다.";
-"update.schedule.silent" = "자동 업데이트";
+"update.schedule.help" = "Buckle이 업데이트를 자동으로 확인할 주기를 선택합니다.";
 "update.schedule.onLaunch" = "실행 시";
 "update.schedule.daily" = "매일";
 "update.schedule.weekly" = "매주";
@@ -174,3 +173,6 @@
 "dock.quit.force.button" = "강제 종료";
 "dock.force.confirm.title" = "“%@” 앱을 강제 종료하겠습니까?";
 "dock.force.confirm.help" = "저장하지 않은 변경 사항이 손실될 수 있습니다. 선택한 앱을 종료하지만 별도의 백그라운드 서비스는 계속 실행될 수 있습니다.";
+"settings.window.title" = "Buckle 설정";
+"update.autoInstall.title" = "업데이트 자동 설치";
+"update.autoInstall.help" = "다운로드 완료 후 백그라운드에서 자동으로 설치합니다";

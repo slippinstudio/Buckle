@@ -35,23 +35,45 @@ import Testing
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
 
-    #expect(UpdateCheckSchedule.load(from: defaults) == .never)
+    #expect(UpdateCheckSchedule.load(from: defaults) == .weekly)
 
     defaults.set(false, forKey: "SUEnableAutomaticChecks")
     #expect(UpdateCheckSchedule.load(from: defaults) == .never)
 
     defaults.set(true, forKey: "SUEnableAutomaticChecks")
-    #expect(UpdateCheckSchedule.load(from: defaults) == .daily)
-
-    UpdateCheckSchedule.weekly.save(to: defaults)
     #expect(UpdateCheckSchedule.load(from: defaults) == .weekly)
 
-    #expect(UpdateCheckSchedule.silent.automaticallyChecksForUpdates)
-    #expect(UpdateCheckSchedule.silent.automaticallyDownloadsUpdates)
-    #expect(UpdateCheckSchedule.silent.updateCheckInterval == 86_400)
+    defaults.set("silent", forKey: UpdateCheckSchedule.defaultsKey)
+    let migrated = UpdateCheckSchedule.loadPreferences(from: defaults)
+    #expect(migrated.schedule == .weekly)
+    #expect(migrated.autoInstall)
+    #expect(defaults.string(forKey: UpdateCheckSchedule.defaultsKey) == "weekly")
+    #expect(defaults.bool(forKey: UpdateCheckSchedule.autoInstallDefaultsKey) == true)
+
+    defaults.set(false, forKey: UpdateCheckSchedule.autoInstallDefaultsKey)
+    let reloaded = UpdateCheckSchedule.loadPreferences(from: defaults)
+    #expect(reloaded.schedule == .weekly)
+    #expect(!reloaded.autoInstall)
+
+    // Explicit opt-out must win even if legacy "silent" is still stored.
+    defaults.set("silent", forKey: UpdateCheckSchedule.defaultsKey)
+    defaults.set(false, forKey: UpdateCheckSchedule.autoInstallDefaultsKey)
+    let explicitOptOut = UpdateCheckSchedule.loadPreferences(from: defaults)
+    #expect(explicitOptOut.schedule == .weekly)
+    #expect(!explicitOptOut.autoInstall)
+    #expect(defaults.string(forKey: UpdateCheckSchedule.defaultsKey) == "weekly")
+
+    // Invalid raw values fall back to weekly without forcing auto-install on.
+    defaults.removeObject(forKey: UpdateCheckSchedule.autoInstallDefaultsKey)
+    defaults.set("invalid-schedule", forKey: UpdateCheckSchedule.defaultsKey)
+    let invalidFallback = UpdateCheckSchedule.loadPreferences(from: defaults)
+    #expect(invalidFallback.schedule == .weekly)
+    #expect(!invalidFallback.autoInstall)
+
+    UpdateCheckSchedule.monthly.save(to: defaults)
+    #expect(UpdateCheckSchedule.load(from: defaults) == .monthly)
 
     #expect(!UpdateCheckSchedule.onLaunch.automaticallyChecksForUpdates)
-    #expect(!UpdateCheckSchedule.onLaunch.automaticallyDownloadsUpdates)
     #expect(UpdateCheckSchedule.onLaunch.checksOnLaunch)
     #expect(UpdateCheckSchedule.onLaunch.updateCheckInterval == nil)
 
@@ -60,6 +82,5 @@ import Testing
     #expect(UpdateCheckSchedule.monthly.updateCheckInterval == 2_592_000)
 
     #expect(!UpdateCheckSchedule.never.automaticallyChecksForUpdates)
-    #expect(!UpdateCheckSchedule.never.automaticallyDownloadsUpdates)
     #expect(!UpdateCheckSchedule.never.checksOnLaunch)
 }

@@ -438,7 +438,7 @@ enum NativeMenuCheck {
         precondition(updates.checkSchedule == .weekly)
         precondition(UpdateCheckSchedule.load(from: updateDefaults) == .weekly)
         let switches = descendants(of: settings.view).compactMap { $0 as? NSSwitch }
-        precondition(switches.count == 1)
+        precondition(switches.count == 2)
         for control in switches {
             guard let row = control.superview as? NSStackView else {
                 preconditionFailure("A switch must belong to a settings row")
@@ -491,7 +491,7 @@ enum NativeMenuCheck {
                 "Guide permissions must use the same authorization and extension actions as Settings")
         }
         let preferenceViews = settings.onboardingRows(for: .preferences).flatMap { [$0] + descendants(of: $0) }
-        precondition(preferenceViews.compactMap { $0 as? NSSwitch }.count == 1)
+        precondition(preferenceViews.compactMap { $0 as? NSSwitch }.count == 2)
         for control in preferenceViews.compactMap({ $0 as? NSSwitch }) {
             precondition(
                 control.target === settings && switches.contains { $0.action == control.action },

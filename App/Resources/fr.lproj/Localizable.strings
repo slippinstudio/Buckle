@@ -37,8 +37,7 @@
 "finder.retry" = "Vérifier à nouveau";
 "update.check" = "Rechercher les mises à jour…";
 "update.schedule.title" = "Rechercher les mises à jour";
-"update.schedule.help" = "Définissez la fréquence de recherche ou d’installation automatique des mises à jour.";
-"update.schedule.silent" = "Automatique";
+"update.schedule.help" = "Choisissez la fréquence de recherche automatique des mises à jour.";
 "update.schedule.onLaunch" = "Au lancement";
 "update.schedule.daily" = "Tous les jours";
 "update.schedule.weekly" = "Toutes les semaines";
@@ -174,3 +173,6 @@
 "dock.quit.force.button" = "Forcer à quitter";
 "dock.force.confirm.title" = "Forcer « %@ » à quitter ?";
 "dock.force.confirm.help" = "Les modifications non enregistrées peuvent être perdues. Cette action ferme l’app choisie, mais des services indépendants peuvent continuer en arrière-plan.";
+"settings.window.title" = "Réglages Buckle";
+"update.autoInstall.title" = "Installer les mises à jour automatiquement";
+"update.autoInstall.help" = "Installer automatiquement les mises à jour téléchargées en arrière-plan";

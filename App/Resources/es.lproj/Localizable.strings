@@ -37,8 +37,7 @@
 "finder.retry" = "Volver a comprobar";
 "update.check" = "Buscar actualizaciones…";
 "update.schedule.title" = "Buscar actualizaciones";
-"update.schedule.help" = "Define con qué frecuencia Buckle busca o instala actualizaciones automáticamente.";
-"update.schedule.silent" = "Automático";
+"update.schedule.help" = "Elige con qué frecuencia Buckle busca actualizaciones automáticamente.";
 "update.schedule.onLaunch" = "Al iniciar";
 "update.schedule.daily" = "Diariamente";
 "update.schedule.weekly" = "Semanalmente";
@@ -174,3 +173,6 @@
 "dock.quit.force.button" = "Forzar salida";
 "dock.force.confirm.title" = "¿Forzar la salida de «%@»?";
 "dock.force.confirm.help" = "Los cambios sin guardar pueden perderse. Se cerrará la app seleccionada, pero sus servicios independientes en segundo plano pueden seguir activos.";
+"settings.window.title" = "Ajustes de Buckle";
+"update.autoInstall.title" = "Instalar actualizaciones automáticamente";
+"update.autoInstall.help" = "Instalar automáticamente las actualizaciones descargadas en segundo plano";

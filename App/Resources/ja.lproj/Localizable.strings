@@ -37,8 +37,7 @@
 "finder.retry" = "もう一度確認";
 "update.check" = "アップデートを確認…";
 "update.schedule.title" = "アップデートを確認";
-"update.schedule.help" = "Buckle の新バージョンを確認または自動更新する頻度を設定します。";
-"update.schedule.silent" = "自動アップデート";
+"update.schedule.help" = "Buckle がアップデートを自動確認する頻度を選択します。";
 "update.schedule.onLaunch" = "起動時";
 "update.schedule.daily" = "毎日";
 "update.schedule.weekly" = "毎週";
@@ -174,3 +173,6 @@
 "dock.quit.force.button" = "強制終了";
 "dock.force.confirm.title" = "「%@」を強制終了しますか？";
 "dock.force.confirm.help" = "未保存の変更が失われる可能性があります。選択したアプリを終了しますが、独立したバックグラウンドサービスは残る場合があります。";
+"settings.window.title" = "Buckle 設定";
+"update.autoInstall.title" = "アップデートを自動的にインストール";
+"update.autoInstall.help" = "ダウンロード完了後にバックグラウンドで自動的にインストールします";

@@ -22,7 +22,7 @@ Sparkle 2.10.0 通过 Xcode SPM 依赖仅链接到主应用，锁文件纳入 Gi
 
 引导与设置窗口同时打开时，操作错误跟随发起操作的窗口展示。Finder 配置损坏或读取失败时，功能页显示真实错误，并复用已有恢复配置或重试入口；恢复成功后重新显示五项功能开关。请求退出会暂时隐藏引导，取消退出后恢复此前可见的窗口及原步骤，不计为关闭引导；此前已经隐藏的引导不会因此自动打开。
 
-登录启动使用 `SMAppService.mainApp`，区分已启用、等待系统批准和未注册状态；全新安装、重装或 ad-hoc 重签后系统返回 `.notFound` 时视为关闭并保持开关可点击以允许注册，真实注册／注销失败错误会直接提示。更新检查频率通过「设置 → 通用 → 更新」中的下拉菜单选择（自动静默更新、启动时、每日一次、每周一次、每月一次、从不），其中「自动静默更新」会启用自动下载与安装。偏好保存在 Buckle 的 `update.checkSchedule`，未设置时兼容读取旧的 `SUEnableAutomaticChecks`（仅 `true` 映射为每日一次，未设置或 `false` 均默认为从不）。`SUEnableAutomaticChecks = NO` 仍作为 Info.plist 默认值，避免 Sparkle 再次弹出自动检查许可提示。手动检查更新保持独立。更新关闭的开发／测试构建禁用下拉菜单，不伪装为已成功设置。
+登录启动使用 `SMAppService.mainApp`，区分已启用、等待系统批准和未注册状态；全新安装、重装或 ad-hoc 重签后系统返回 `.notFound` 时视为关闭并保持开关可点击以允许注册，真实注册／注销失败错误会直接提示。更新检查频率通过「设置 → 通用 → 更新」中的下拉菜单选择（启动时、每日一次、每周一次、每月一次、从不），默认每周一次，并提供独立的「自动安装更新」开关（默认关闭）。偏好保存在 Buckle 的 `update.checkSchedule` 和 `update.automaticallyInstalls`，未设置时兼容读取旧的 `SUEnableAutomaticChecks = false`（映射为从不）及历史 `"silent"` 值（迁移为每周一次并开启自动安装）。`SUEnableAutomaticChecks = NO` 仍作为 Info.plist 默认值，避免 Sparkle 再次弹出自动检查许可提示。手动检查更新保持独立。更新关闭的开发／测试构建禁用下拉菜单，不伪装为已成功设置。
 
 ## README 与截图
 
@@ -120,7 +120,7 @@ GitHub 仓库 `slippinstudio/Buckle` 已配置 Secret `SPARKLE_ED_PRIVATE_KEY`�
 
 ### App 更新与发布
 
-`ApplicationUpdateController` 管理一个 Sparkle 标准更新器；主应用确认单实例后立即启动更新服务，不依赖用户激活应用或打开设置。设置窗口的通用页提供更新检查频率下拉菜单，手动检查更新统一放在关于页；频率偏好保存在 `update.checkSchedule` 并在启动与切换时同步应用到 Sparkle，兼容旧的 `SUEnableAutomaticChecks` 偏好。检查不可用时禁用入口，配置错误或启动失败在设置窗口中明确显示。网络错误及下载安装交给 Sparkle 原生界面。八种语言均补齐入口文本。
+`ApplicationUpdateController` 管理一个 Sparkle 标准更新器；主应用确认单实例后立即启动更新服务，不依赖用户激活应用或打开设置。设置窗口的通用页提供更新检查频率下拉菜单（默认每周一次）和独立的「自动安装更新」开关（默认关闭），手动检查更新统一放在关于页；偏好保存在 `update.checkSchedule` 和 `update.automaticallyInstalls` 并在启动与切换时同步应用到 Sparkle，兼容旧的 `SUEnableAutomaticChecks = false` 及历史 `"silent"` 值。检查不可用时禁用入口，配置错误或启动失败在设置窗口中明确显示。网络错误及下载安装交给 Sparkle 原生界面。八种语言均补齐入口文本。
 
 统一使用 `APP_UPDATER_ENABLED` 构建设置写入包内 `AppUpdaterEnabled`，updater 创建前读取实际包内值。Debug、普通 CI 与测试 Package 禁用更新；正式 Release 启用更新及 HTTPS 地址 `https://slippinstudio.github.io/homebrew-tap/buckle/appcast.xml`。`SURequireSignedFeed` 与 `SUVerifyUpdateBeforeExtraction` 始终开启。关于页在配置缺失或初始化失败时显示不可用原因；开发模式仍按既有约定不显示开发提示。
 
