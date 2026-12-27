@@ -2,6 +2,16 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'README.md'
+      - 'README.*.md'
+      - 'LICENSE'
+      - 'LICENSE.*'
+      - 'NOTICE'
+      - 'AGENTS.md'
+      - 'docs/**'
+      - '.gitignore'
+      - '.editorconfig'
   pull_request:
     branches: [main]
   workflow_dispatch:
