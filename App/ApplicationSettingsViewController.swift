@@ -681,7 +681,8 @@ final class ApplicationSettingsViewController: NSViewController {
             views.append(label)
         }
         let currentYear = max(2024, Calendar(identifier: .gregorian).component(.year, from: Date()))
-        let copyrightText = currentYear > 2024
+        let copyrightText =
+            currentYear > 2024
             ? "Copyright © 2024-\(currentYear) SlippinDylan Studio"
             : "Copyright © 2024 SlippinDylan Studio"
         let copyrightLabel = description(copyrightText)

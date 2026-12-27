@@ -60,9 +60,10 @@ final class ApplicationSettingsWindowController: NSWindowController, NSToolbarDe
         guard let window, fittingHeight.isFinite, fittingHeight > 0 else { return }
         lastFittingHeight = fittingHeight
         let visibleFrame = window.screen?.visibleFrame ?? NSScreen.main?.visibleFrame
-        let chromeHeight = window.frameRect(
-            forContentRect: NSRect(x: 0, y: 0, width: Self.contentWidth, height: 100)
-        ).height - 100
+        let chromeHeight =
+            window.frameRect(
+                forContentRect: NSRect(x: 0, y: 0, width: Self.contentWidth, height: 100)
+            ).height - 100
         let maxAllowedContentHeight: CGFloat
         if let visibleFrame {
             maxAllowedContentHeight = max(0, min(720, visibleFrame.height - chromeHeight - 24))
@@ -73,7 +74,8 @@ final class ApplicationSettingsWindowController: NSWindowController, NSToolbarDe
         let contentHeight = min(max(effectiveMinHeight, fittingHeight), maxAllowedContentHeight)
         let targetMinSize = NSSize(width: Self.contentWidth, height: effectiveMinHeight)
         if abs(window.contentMinSize.height - targetMinSize.height) > 0.5
-            || abs(window.contentMinSize.width - targetMinSize.width) > 0.5 {
+            || abs(window.contentMinSize.width - targetMinSize.width) > 0.5
+        {
             window.contentMinSize = targetMinSize
         }
 
@@ -96,9 +98,11 @@ final class ApplicationSettingsWindowController: NSWindowController, NSToolbarDe
                 newFrame.origin.x = visibleFrame.minX
             }
         }
-        guard abs(oldFrame.height - newFrame.height) > 0.5
-            || abs(oldFrame.origin.x - newFrame.origin.x) > 0.5
-            || abs(oldFrame.origin.y - newFrame.origin.y) > 0.5 else { return }
+        guard
+            abs(oldFrame.height - newFrame.height) > 0.5
+                || abs(oldFrame.origin.x - newFrame.origin.x) > 0.5
+                || abs(oldFrame.origin.y - newFrame.origin.y) > 0.5
+        else { return }
         window.setFrame(newFrame, display: true, animate: false)
     }
 
