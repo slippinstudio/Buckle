@@ -1,4 +1,5 @@
 import AppKit
+import ServiceManagement
 
 @main
 enum NativeMenuCheck {
@@ -24,6 +25,7 @@ enum NativeMenuCheck {
         try await verifyMoveKeyIsolation(in: directory.appendingPathComponent("damaged-move-key"))
         try await verifyOnboardingFailureRouting(in: directory.appendingPathComponent("onboarding-errors"))
         verifyOnboardingTerminationRecovery()
+        verifyLoginItemNotFoundRecovery(finder: FinderExtensionController(configurationStore: { store }))
         await verifySettingsRows(finder: FinderExtensionController(configurationStore: { store }))
         var openedCategories: [ApplicationSettingsViewController.Category?] = []
         var memoryRequests = 0
@@ -94,6 +96,16 @@ enum NativeMenuCheck {
         }
         let saved = try store.load()
         precondition(saved == FinderConfiguration(language: Bundle.main.preferredLocalizations.first))
+        let dockToggle = menu.item(withTitle: localized("dock.middleClick.title"))
+        guard let dockToggle else { preconditionFailure("Missing Dock middle-click toggle") }
+        precondition(dockToggle.state == .off)
+        menu.performActionForItem(at: menu.index(of: dockToggle))
+        precondition(dock.isEnabled && dock.status == .accessibilityRequired)
+        precondition(
+            openedCategories.last == .some(.permissions),
+            "Enabling Dock middle-click without permissions must open Settings → Permissions")
+        dock.setEnabled(false)
+        openedCategories.removeAll()
         invoke(localized("memory.open.system"), in: menu)
         invoke(localized("mouse.reset"), in: menu)
         invoke(localized("settings.title"), in: menu)
@@ -362,30 +374,77 @@ enum NativeMenuCheck {
             return finderAnswer.granted
         })
         await finderAutomation.refresh()
+        let updateSuite = "Buckle.NativeMenuCheck.Updates.\(UUID().uuidString)"
+        guard let updateDefaults = UserDefaults(suiteName: updateSuite) else {
+            preconditionFailure("Missing test update defaults")
+        }
+        defer { updateDefaults.removePersistentDomain(forName: updateSuite) }
+        let updates = ApplicationUpdateController(defaults: updateDefaults)
         let settings = ApplicationSettingsViewController(
             memoryPanel: panel, finder: finder,
-            updates: ApplicationUpdateController(), lifecycle: lifecycle,
+            updates: updates, lifecycle: lifecycle,
             finderAutomation: finderAutomation, mouseResetPreferences: preferences)
         settings.view.setFrameSize(NSSize(width: 400, height: 450))
         settings.view.layoutSubtreeIfNeeded()
         let generalButtons = descendants(of: settings.view).compactMap { $0 as? NSButton }
         precondition(!generalButtons.contains { $0.title == localized("update.check") })
-        guard let languages = descendants(of: settings.view).compactMap({ $0 as? NSPopUpButton }).first else {
+        let popUps = descendants(of: settings.view).compactMap { $0 as? NSPopUpButton }
+        guard
+            let languages = popUps.first(where: {
+                $0.identifier == NSUserInterfaceItemIdentifier("application-settings.language")
+            })
+        else {
             preconditionFailure("General settings must expose a language picker")
         }
         precondition(
             languages.itemArray.compactMap { $0.representedObject as? String }
                 == ApplicationLanguage.allCases.map(\.rawValue))
+        guard
+            let updateSchedule = popUps.first(where: {
+                $0.identifier == NSUserInterfaceItemIdentifier("application-settings.update-schedule")
+            })
+        else {
+            preconditionFailure("General settings must expose an update schedule picker")
+        }
+        precondition(
+            updateSchedule.itemArray.filter { !$0.isSeparatorItem }
+                .compactMap { $0.representedObject as? String }
+                == UpdateCheckSchedule.allCases.map(\.rawValue))
         precondition(
             ApplicationUpdateController().status == nil, "Debug updates remain disabled without a development message")
+        let generalLabels = descendants(of: settings.view).compactMap { $0 as? NSTextField }
+        precondition(
+            !generalLabels.contains { $0.stringValue == localized("dock.middleClick.title") },
+            "General settings must not duplicate the menu-bar Dock middle-click switch")
+        precondition(
+            !generalLabels.contains { $0.stringValue == localized("dock.status.disabled") },
+            "General settings must not repeat a disabled status under the Dock switch")
+        guard let languageHelp = generalLabels.first(where: { $0.stringValue == localized("language.restart.help") })
+        else { preconditionFailure("General settings must display the language restart hint") }
+        precondition(
+            languageHelp.textColor == .secondaryLabelColor,
+            "Inline subtitles must use secondary label color")
+        precondition(
+            sequence(first: languageHelp.superview, next: { $0?.superview })
+                .contains(where: { $0 is ApplicationSettingsCardView }),
+            "Language restart hint must live inside the Language settings card")
+        guard
+            let weekly = updateSchedule.itemArray.first(where: {
+                $0.representedObject as? String == UpdateCheckSchedule.weekly.rawValue
+            })
+        else { preconditionFailure("Update schedule menu must include weekly") }
+        updateSchedule.select(weekly)
+        updateSchedule.sendAction(updateSchedule.action, to: updateSchedule.target)
+        precondition(updates.checkSchedule == .weekly)
+        precondition(UpdateCheckSchedule.load(from: updateDefaults) == .weekly)
         let switches = descendants(of: settings.view).compactMap { $0 as? NSSwitch }
-        precondition(switches.count == 3)
+        precondition(switches.count == 1)
         for control in switches {
             guard let row = control.superview as? NSStackView else {
                 preconditionFailure("A switch must belong to a settings row")
             }
             precondition(
-                row.arrangedSubviews.count == 3, "Settings rows need a flexible spacer between label and switch")
+                row.arrangedSubviews.count == 2, "Settings rows should place label and switch without a spacer")
             precondition(
                 abs(control.frame.maxX - row.bounds.maxX) < 0.5, "Settings switches must align to the trailing edge")
         }
@@ -432,12 +491,18 @@ enum NativeMenuCheck {
                 "Guide permissions must use the same authorization and extension actions as Settings")
         }
         let preferenceViews = settings.onboardingRows(for: .preferences).flatMap { [$0] + descendants(of: $0) }
-        precondition(preferenceViews.compactMap { $0 as? NSSwitch }.count == 2)
+        precondition(preferenceViews.compactMap { $0 as? NSSwitch }.count == 1)
         for control in preferenceViews.compactMap({ $0 as? NSSwitch }) {
             precondition(
                 control.target === settings && switches.contains { $0.action == control.action },
-                "Startup and updates must reuse the Settings actions without a separate preference store")
+                "Startup must reuse the Settings action without a separate preference store")
         }
+        let preferencePickers = preferenceViews.compactMap { $0 as? NSPopUpButton }
+        precondition(preferencePickers.count == 1)
+        precondition(
+            preferencePickers[0].target === settings
+                && preferencePickers[0].action == updateSchedule.action,
+            "Updates must reuse the Settings action without a separate preference store")
 
         precondition(
             preferenceViews.compactMap { ($0 as? NSTextField)?.stringValue }.contains(
@@ -494,15 +559,21 @@ enum NativeMenuCheck {
         guide.advance()
         precondition(completedGuides == 1, "Quitting must prevent opening the menu")
         settings.selectCategory(.mouseReset)
-        guard let wait = descendants(of: settings.view).compactMap({ $0 as? NSStepper }).first else {
+        guard
+            let wait = descendants(of: settings.view).compactMap({ $0 as? NSPopUpButton })
+                .first(where: { $0.identifier == NSUserInterfaceItemIdentifier("mouse-reset.service-wait") })
+        else {
             preconditionFailure("Mouse reset settings must expose a service wait control")
         }
-        precondition(wait.integerValue == 3 && wait.minValue == 0 && wait.maxValue == 60 && !wait.valueWraps)
-        wait.integerValue = 7
+        precondition(wait.selectedItem?.representedObject as? Int == 3)
+        guard let fiveSeconds = wait.itemArray.first(where: { $0.representedObject as? Int == 5 }) else {
+            preconditionFailure("Mouse reset wait menu must include 5 seconds")
+        }
+        wait.select(fiveSeconds)
         wait.sendAction(wait.action, to: wait.target)
         do {
             let savedWait = try preferences.loadServiceWaitSeconds()
-            precondition(savedWait == 7)
+            precondition(savedWait == 5)
         } catch { preconditionFailure("\(error)") }
         let mouseButtons = descendants(of: settings.view).compactMap { $0 as? NSButton }
         precondition(mouseButtons.contains { $0.identifier?.rawValue == "mouse-reset.add" })
@@ -518,7 +589,8 @@ enum NativeMenuCheck {
         settings.refresh()
         let busyButtons = descendants(of: settings.view).compactMap { $0 as? NSButton }
         precondition(busyButtons.allSatisfy { !$0.isEnabled })
-        let busyWaits = descendants(of: settings.view).compactMap { $0 as? NSStepper }
+        let busyWaits = descendants(of: settings.view).compactMap { $0 as? NSPopUpButton }
+            .filter { $0.identifier == NSUserInterfaceItemIdentifier("mouse-reset.service-wait") }
         precondition(busyWaits.count == 1 && busyWaits.allSatisfy { !$0.isEnabled })
         lifecycle.end(.mouseReset)
         settings.selectCategory(.permissions)
@@ -582,6 +654,138 @@ enum NativeMenuCheck {
         settings.refreshPermissionStatus()
         await Task.yield()
         precondition(operations.requests.count == finishedChecks)
+        verifyPermissionsDockNotices(finder: finder)
+    }
+
+    @MainActor private static func verifyPermissionsDockNotices(finder: FinderExtensionController) {
+        let suite = "Buckle.DockNoticeCheck.\(UUID().uuidString)"
+        guard let defaults = UserDefaults(suiteName: suite) else { preconditionFailure("Missing test defaults") }
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let dockTitle = localized("dock.middleClick.title")
+
+        let a11yLifecycle = ApplicationLifecycle()
+        let a11yDock = DockMiddleClickController(
+            lifecycle: a11yLifecycle, defaults: defaults, accessibilityGranted: { false })
+        a11yDock.setEnabled(true)
+        precondition(a11yDock.status == .accessibilityRequired)
+        let a11ySettings = ApplicationSettingsViewController(
+            memoryPanel: SystemMemoryPanel(operations: MenuCheckPanelOperations(), lifecycle: a11yLifecycle),
+            finder: finder, updates: ApplicationUpdateController(), lifecycle: a11yLifecycle, dock: a11yDock)
+        a11ySettings.selectCategory(.permissions)
+        let a11yLabels = descendants(of: a11ySettings.view).compactMap { ($0 as? NSTextField)?.stringValue }
+        precondition(a11yLabels.contains("\(dockTitle): \(localized("dock.status.accessibility"))"))
+        let a11yButtons = descendants(of: a11ySettings.view).compactMap { $0 as? NSButton }
+        precondition(
+            a11yButtons.filter { $0.action == NSSelectorFromString("openAccessibility:") }.count == 1,
+            "Permissions card must not duplicate the Accessibility authorize button")
+
+        let inputLifecycle = ApplicationLifecycle()
+        let inputDock = DockMiddleClickController(
+            lifecycle: inputLifecycle, defaults: defaults,
+            accessibilityGranted: { true }, inputMonitoringGranted: { false },
+            createTap: { _, _, _ in nil })
+        inputDock.setEnabled(true)
+        precondition(inputDock.status == .inputMonitoringRequired)
+        let inputSettings = ApplicationSettingsViewController(
+            memoryPanel: SystemMemoryPanel(operations: MenuCheckPanelOperations(), lifecycle: inputLifecycle),
+            finder: finder, updates: ApplicationUpdateController(), lifecycle: inputLifecycle, dock: inputDock)
+        inputSettings.selectCategory(.permissions)
+        let inputLabels = descendants(of: inputSettings.view).compactMap { ($0 as? NSTextField)?.stringValue }
+        precondition(inputLabels.contains("\(dockTitle): \(localized("dock.status.input.monitoring"))"))
+        let inputButtons = descendants(of: inputSettings.view).compactMap { $0 as? NSButton }
+        precondition(inputButtons.contains { $0.action == NSSelectorFromString("openInputMonitoring") })
+
+        let unavailableLifecycle = ApplicationLifecycle()
+        let unavailableDock = DockMiddleClickController(
+            lifecycle: unavailableLifecycle, defaults: defaults,
+            accessibilityGranted: { true }, inputMonitoringGranted: { true },
+            createTap: { _, _, _ in nil })
+        unavailableDock.setEnabled(true)
+        precondition(unavailableDock.status == .unavailable)
+        let unavailableSettings = ApplicationSettingsViewController(
+            memoryPanel: SystemMemoryPanel(operations: MenuCheckPanelOperations(), lifecycle: unavailableLifecycle),
+            finder: finder, updates: ApplicationUpdateController(), lifecycle: unavailableLifecycle,
+            dock: unavailableDock)
+        unavailableSettings.selectCategory(.permissions)
+        let unavailableLabels = descendants(of: unavailableSettings.view).compactMap { $0 as? NSTextField }
+        precondition(
+            unavailableLabels.contains {
+                $0.stringValue == "\(dockTitle): \(localized("dock.status.unavailable"))"
+                    && $0.textColor == .systemRed
+            })
+    }
+
+    @MainActor private static func verifyLoginItemNotFoundRecovery(finder: FinderExtensionController) {
+        let lifecycle = ApplicationLifecycle()
+        let panel = SystemMemoryPanel(operations: MenuCheckPanelOperations(), lifecycle: lifecycle)
+        let suite = "Buckle.LoginItemCheck.\(UUID().uuidString)"
+        guard let defaults = UserDefaults(suiteName: suite) else { preconditionFailure("Missing test defaults") }
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let state = MenuCheckLoginItemState()
+        var presentedErrors: [NSError] = []
+        let settings = ApplicationSettingsViewController(
+            memoryPanel: panel, finder: finder,
+            updates: ApplicationUpdateController(), lifecycle: lifecycle,
+            mouseResetPreferences: MouseResetPreferences(defaults: defaults),
+            loginItemService: .init(
+                status: { state.status },
+                register: {
+                    state.registerCount += 1
+                    if let error = state.registerError { throw error }
+                    state.status = state.nextStatus
+                },
+                unregister: { state.status = .notRegistered },
+                openSystemSettings: { state.openSettingsCount += 1 }),
+            presentError: { error, _ in presentedErrors.append(error as NSError) })
+        let loginSwitch = { () -> NSSwitch in
+            guard
+                let control = descendants(of: settings.view).compactMap({ $0 as? NSSwitch })
+                    .first(where: { $0.accessibilityLabel() == localized("login.launch") })
+            else { preconditionFailure("General settings must expose the Launch at Login switch") }
+            return control
+        }
+
+        var control = loginSwitch()
+        precondition(control.state == .off, ".notFound must render as off")
+        precondition(control.isEnabled, ".notFound must remain interactive so users can register")
+
+        // Turning on from .notFound registers and reflects .enabled.
+        state.nextStatus = .enabled
+        control.state = .on
+        control.sendAction(control.action, to: control.target)
+        control = loginSwitch()
+        precondition(state.registerCount == 1)
+        precondition(control.state == .on)
+        precondition(state.openSettingsCount == 0)
+
+        // Transitioning to .requiresApproval opens System Settings and displays approval UI.
+        state.status = .notFound
+        state.nextStatus = .requiresApproval
+        settings.refresh()
+        control = loginSwitch()
+        control.state = .on
+        control.sendAction(control.action, to: control.target)
+        control = loginSwitch()
+        precondition(state.registerCount == 2)
+        precondition(state.openSettingsCount == 1)
+        precondition(control.state == .on)
+        let approvalTexts = descendants(of: settings.view).compactMap { ($0 as? NSTextField)?.stringValue }
+        let approvalButtons = descendants(of: settings.view).compactMap { ($0 as? NSButton)?.title }
+        precondition(approvalTexts.contains(localized("login.pending")))
+        precondition(approvalButtons.contains(localized("login.approve")))
+
+        // Failing register() refreshes back to off and surfaces the real error.
+        let expectedError = NSError(domain: "Buckle.LoginItemCheck", code: 42)
+        state.status = .notFound
+        state.registerError = expectedError
+        settings.refresh()
+        control = loginSwitch()
+        control.state = .on
+        control.sendAction(control.action, to: control.target)
+        control = loginSwitch()
+        precondition(state.registerCount == 3)
+        precondition(control.state == .off)
+        precondition(presentedErrors.count == 1 && presentedErrors[0].code == expectedError.code)
     }
 
     @MainActor private static func descendants(of view: NSView) -> [NSView] {
@@ -629,6 +833,15 @@ private final class MenuCheckPanelOperations: SystemMemoryPanelOperations {
 private final class MenuCheckFinderPermission {
     var granted = false
     var requests: [Bool] = []
+}
+
+@MainActor
+private final class MenuCheckLoginItemState {
+    var status: SMAppService.Status = .notFound
+    var nextStatus: SMAppService.Status = .enabled
+    var registerError: Error?
+    var registerCount = 0
+    var openSettingsCount = 0
 }
 
 @MainActor private final class MenuCheckOnboardingWindow: NSWindow {

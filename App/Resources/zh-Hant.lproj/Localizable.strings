@@ -36,7 +36,14 @@
 "finder.operation.failed" = "未能設定 Finder 延伸功能";
 "finder.retry" = "重新檢查";
 "update.check" = "檢查更新…";
-"update.automatic" = "自動檢查更新";
+"update.schedule.title" = "檢查更新";
+"update.schedule.help" = "設定檢查或自動安裝 Buckle 新版本的頻率。";
+"update.schedule.silent" = "自動靜默更新";
+"update.schedule.onLaunch" = "啟動時";
+"update.schedule.daily" = "每日一次";
+"update.schedule.weekly" = "每週一次";
+"update.schedule.monthly" = "每月一次";
+"update.schedule.never" = "從不";
 "update.unconfigured" = "更新來源或簽章公鑰尚未設定。";
 "memory.automation.required" = "請在「系統設定 → 隱私權與安全性 → 自動化」允許 Buckle 控制 System Events，然後重試。";
 "mouse.accessibility.running" = "正在重置滑鼠：%@";
@@ -139,7 +146,6 @@
 "onboarding.finish" = "開始使用 Buckle";
 "onboarding.updates.disabled" = "此版本不支援檢查更新。";
 "login.pending" = "等待在系統設定中核准。";
-"login.unavailable" = "登入服務無法使用。請檢查 Buckle 是否已正確安裝。";
 "onboarding.complete.title" = "設定完成";
 "onboarding.complete.help" = "你的選擇已儲存。點擊「開始使用」開啟 Buckle 選單，之後也可隨時從這裡修改設定。";
 "onboarding.permissions.title" = "權限與 Finder 擴充功能";
@@ -154,9 +160,7 @@
 "finder.newTextFile.retry.help" = "請檢查檔案夾及其內容，需要時重新使用 Finder 選單。";
 "finder.newTextFile.journal.help" = "為防止重複要求，新增檔案已暫停。請保留要求記錄並排查錯誤後再試。";
 "finder.newTextFile.authorization.failed" = "新增文字檔案無法使用：%@";
-"dock.settings.title" = "Dock";
 "dock.middleClick.title" = "按中鍵結束應用程式";
-"dock.middleClick.help" = "在 Buckle 選單列選擇中鍵動作。正常結束允許儲存或取消；強制結束每次都會要求確認。";
 "dock.status.disabled" = "已關閉";
 "dock.status.accessibility" = "需要輔助使用權限。";
 "dock.status.input.monitoring" = "需要輸入監控權限才能啟動滑鼠事件過濾。";

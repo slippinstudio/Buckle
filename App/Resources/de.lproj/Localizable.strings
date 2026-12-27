@@ -36,7 +36,14 @@
 "finder.operation.failed" = "Finder-Erweiterung konnte nicht eingerichtet werden";
 "finder.retry" = "Erneut prüfen";
 "update.check" = "Nach Updates suchen…";
-"update.automatic" = "Automatisch nach Updates suchen";
+"update.schedule.title" = "Nach Updates suchen";
+"update.schedule.help" = "Lege fest, wie oft Buckle nach Updates sucht oder sie automatisch installiert.";
+"update.schedule.silent" = "Automatisch";
+"update.schedule.onLaunch" = "Beim Start";
+"update.schedule.daily" = "Täglich";
+"update.schedule.weekly" = "Wöchentlich";
+"update.schedule.monthly" = "Monatlich";
+"update.schedule.never" = "Nie";
 "update.unconfigured" = "Update-Feed oder Signaturschlüssel ist nicht konfiguriert.";
 "memory.automation.required" = "Erlaube Buckle unter Systemeinstellungen → Datenschutz & Sicherheit → Automation, System Events zu steuern, und versuche es erneut.";
 "mouse.accessibility.running" = "Mausprogramme werden neu gestartet: %@";
@@ -139,7 +146,6 @@
 "onboarding.finish" = "Buckle verwenden";
 "onboarding.updates.disabled" = "In diesem Build ist die Suche nach Updates nicht verfügbar.";
 "login.pending" = "Wartet auf Genehmigung in den Systemeinstellungen.";
-"login.unavailable" = "Der Anmeldedienst ist nicht verfügbar. Prüfe, ob Buckle richtig installiert ist.";
 "onboarding.complete.title" = "Einrichtung abgeschlossen";
 "onboarding.complete.help" = "Deine Auswahl wurde gespeichert. Öffne das Buckle-Menü, um loszulegen oder jederzeit Einstellungen zu ändern.";
 "onboarding.permissions.title" = "Berechtigungen und Finder-Erweiterung";
@@ -154,9 +160,7 @@
 "finder.newTextFile.retry.help" = "Prüfe den Ordner und seinen Inhalt und verwende bei Bedarf erneut das Finder-Menü.";
 "finder.newTextFile.journal.help" = "Die Dateierstellung ist zum Schutz vor Duplikaten pausiert. Bewahre das Protokoll auf und prüfe den Fehler.";
 "finder.newTextFile.authorization.failed" = "Neue Textdatei ist nicht verfügbar: %@";
-"dock.settings.title" = "Dock";
 "dock.middleClick.title" = "Apps per Mittelklick beenden";
-"dock.middleClick.help" = "Wähle die Mittelklick-Aktion in Buckles Menüleiste. Normales Beenden erlaubt Sichern oder Abbrechen; sofortiges Beenden erfordert jedes Mal eine Bestätigung.";
 "dock.status.disabled" = "Aus";
 "dock.status.accessibility" = "Zugriff auf Bedienungshilfen erforderlich.";
 "dock.status.input.monitoring" = "Zum Starten des Mausfilters ist die Eingabeüberwachung erforderlich.";

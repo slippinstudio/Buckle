@@ -36,7 +36,14 @@
 "finder.operation.failed" = "Could Not Set Up Finder Extension";
 "finder.retry" = "Check Again";
 "update.check" = "Check for Updates…";
-"update.automatic" = "Automatically Check for Updates";
+"update.schedule.title" = "Check for Updates";
+"update.schedule.help" = "Choose how often Buckle checks for updates, or install them automatically.";
+"update.schedule.silent" = "Auto-Update";
+"update.schedule.onLaunch" = "On Launch";
+"update.schedule.daily" = "Daily";
+"update.schedule.weekly" = "Weekly";
+"update.schedule.monthly" = "Monthly";
+"update.schedule.never" = "Never";
 "update.unconfigured" = "The update feed or signing key is not configured.";
 "memory.automation.required" = "Allow Buckle to control System Events in System Settings → Privacy & Security → Automation, then try again.";
 "mouse.accessibility.running" = "Resetting mouse utilities: %@";
@@ -139,7 +146,6 @@
 "onboarding.finish" = "Start Using Buckle";
 "onboarding.updates.disabled" = "Update checks are unavailable in this build.";
 "login.pending" = "Waiting for approval in System Settings.";
-"login.unavailable" = "The login service is unavailable. Check that Buckle is installed correctly.";
 "onboarding.complete.title" = "Setup Complete";
 "onboarding.complete.help" = "Your choices have been saved. Open Buckle’s menu to start using it or change settings at any time.";
 "onboarding.permissions.title" = "Permissions and Finder Extension";
@@ -154,9 +160,7 @@
 "finder.newTextFile.retry.help" = "Check the folder and its contents, then use the Finder menu again if needed.";
 "finder.newTextFile.journal.help" = "File creation is paused to prevent duplicate requests. Preserve the request record and check the underlying error before retrying.";
 "finder.newTextFile.authorization.failed" = "New Text File is unavailable: %@";
-"dock.settings.title" = "Dock";
 "dock.middleClick.title" = "Middle-click to quit apps";
-"dock.middleClick.help" = "Choose the middle-click action in Buckle’s menu bar. Normal quitting allows saving or cancellation; force quitting asks for confirmation each time.";
 "dock.status.disabled" = "Off";
 "dock.status.accessibility" = "Accessibility access is required.";
 "dock.status.input.monitoring" = "Input Monitoring access is required to start the mouse filter.";

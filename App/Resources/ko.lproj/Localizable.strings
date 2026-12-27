@@ -36,7 +36,14 @@
 "finder.operation.failed" = "Finder 확장 프로그램을 설정할 수 없습니다";
 "finder.retry" = "다시 확인";
 "update.check" = "업데이트 확인…";
-"update.automatic" = "자동으로 업데이트 확인";
+"update.schedule.title" = "업데이트 확인";
+"update.schedule.help" = "Buckle의 새 버전을 확인하거나 자동 업데이트하는 빈도를 설정합니다.";
+"update.schedule.silent" = "자동 업데이트";
+"update.schedule.onLaunch" = "실행 시";
+"update.schedule.daily" = "매일";
+"update.schedule.weekly" = "매주";
+"update.schedule.monthly" = "매월";
+"update.schedule.never" = "안 함";
 "update.unconfigured" = "업데이트 피드 또는 서명 키가 설정되지 않았습니다.";
 "memory.automation.required" = "시스템 설정 → 개인정보 보호 및 보안 → 자동화에서 Buckle의 System Events 제어를 허용한 후 다시 시도하세요.";
 "mouse.accessibility.running" = "마우스 유틸리티 재시작 중: %@";
@@ -139,7 +146,6 @@
 "onboarding.finish" = "Buckle 사용 시작";
 "onboarding.updates.disabled" = "이 빌드에서는 업데이트를 확인할 수 없습니다.";
 "login.pending" = "시스템 설정에서 승인을 기다리고 있습니다.";
-"login.unavailable" = "로그인 서비스를 사용할 수 없습니다. Buckle이 올바르게 설치되었는지 확인하세요.";
 "onboarding.complete.title" = "설정 완료";
 "onboarding.complete.help" = "선택 사항이 저장되었습니다. Buckle 메뉴를 열어 사용을 시작하세요. 설정은 언제든지 변경할 수 있습니다.";
 "onboarding.permissions.title" = "권한 및 Finder 확장 프로그램";
@@ -154,9 +160,7 @@
 "finder.newTextFile.retry.help" = "폴더와 내용을 확인한 후 필요한 경우 Finder 메뉴를 다시 사용하세요.";
 "finder.newTextFile.journal.help" = "중복 요청을 방지하기 위해 파일 생성이 일시 중지되었습니다. 요청 기록을 보존하고 오류를 확인하세요.";
 "finder.newTextFile.authorization.failed" = "새 텍스트 파일을 사용할 수 없습니다: %@";
-"dock.settings.title" = "Dock";
 "dock.middleClick.title" = "가운데 클릭으로 앱 종료";
-"dock.middleClick.help" = "Buckle 메뉴 막대에서 가운데 클릭 동작을 선택하세요. 일반 종료는 저장이나 취소가 가능하며, 강제 종료는 매번 확인합니다.";
 "dock.status.disabled" = "꺼짐";
 "dock.status.accessibility" = "손쉬운 사용 권한이 필요합니다.";
 "dock.status.input.monitoring" = "마우스 필터를 시작하려면 입력 모니터링 권한이 필요합니다.";

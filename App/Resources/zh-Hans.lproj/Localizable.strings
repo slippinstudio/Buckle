@@ -36,7 +36,14 @@
 "finder.operation.failed" = "未能配置访达扩展";
 "finder.retry" = "重新检查";
 "update.check" = "检查更新…";
-"update.automatic" = "自动检查更新";
+"update.schedule.title" = "检查更新";
+"update.schedule.help" = "设置检查或自动安装 Buckle 新版本的频率。";
+"update.schedule.silent" = "自动静默更新";
+"update.schedule.onLaunch" = "启动时";
+"update.schedule.daily" = "每日一次";
+"update.schedule.weekly" = "每周一次";
+"update.schedule.monthly" = "每月一次";
+"update.schedule.never" = "从不";
 "update.unconfigured" = "更新源或签名公钥尚未配置。";
 "memory.automation.required" = "请在「系统设置 → 隐私与安全性 → 自动化」允许 Buckle 控制 System Events，然后重试。";
 "mouse.accessibility.running" = "正在重置鼠标：%@";
@@ -139,7 +146,6 @@
 "onboarding.finish" = "开始使用 Buckle";
 "onboarding.updates.disabled" = "此构建不支持检查更新。";
 "login.pending" = "等待在系统设置中批准。";
-"login.unavailable" = "登录服务不可用。请检查 Buckle 是否已正确安装。";
 "onboarding.complete.title" = "设置完成";
 "onboarding.complete.help" = "你的选择已保存。点击“开始使用”打开 Buckle 菜单，以后也可以随时从这里修改设置。";
 "onboarding.permissions.title" = "权限与访达扩展";
@@ -154,9 +160,7 @@
 "finder.newTextFile.retry.help" = "请检查文件夹及其内容，需要时重新使用 Finder 菜单。";
 "finder.newTextFile.journal.help" = "为防止重复请求，新建文件已暂停。请保留请求记录并排查错误后再试。";
 "finder.newTextFile.authorization.failed" = "新建文本文档不可用：%@";
-"dock.settings.title" = "Dock";
 "dock.middleClick.title" = "中键点击退出应用";
-"dock.middleClick.help" = "在 Buckle 菜单栏选择中键动作。正常退出允许保存或取消；强制退出每次都会请求确认。";
 "dock.status.disabled" = "已关闭";
 "dock.status.accessibility" = "需要辅助功能权限。";
 "dock.status.input.monitoring" = "需要输入监控权限才能启动鼠标事件过滤。";

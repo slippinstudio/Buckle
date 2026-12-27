@@ -36,7 +36,14 @@
 "finder.operation.failed" = "Finder 拡張機能を設定できません";
 "finder.retry" = "もう一度確認";
 "update.check" = "アップデートを確認…";
-"update.automatic" = "アップデートを自動確認";
+"update.schedule.title" = "アップデートを確認";
+"update.schedule.help" = "Buckle の新バージョンを確認または自動更新する頻度を設定します。";
+"update.schedule.silent" = "自動アップデート";
+"update.schedule.onLaunch" = "起動時";
+"update.schedule.daily" = "毎日";
+"update.schedule.weekly" = "毎週";
+"update.schedule.monthly" = "毎月";
+"update.schedule.never" = "しない";
 "update.unconfigured" = "更新フィードまたは署名キーが設定されていません。";
 "memory.automation.required" = "「システム設定 → プライバシーとセキュリティ → オートメーション」で Buckle に System Events の制御を許可してから再試行してください。";
 "mouse.accessibility.running" = "マウスユーティリティを再起動中：%@";
@@ -139,7 +146,6 @@
 "onboarding.finish" = "Buckle を使い始める";
 "onboarding.updates.disabled" = "このビルドではアップデートを確認できません。";
 "login.pending" = "システム設定での承認を待っています。";
-"login.unavailable" = "ログインサービスを利用できません。Buckle が正しくインストールされているか確認してください。";
 "onboarding.complete.title" = "設定が完了しました";
 "onboarding.complete.help" = "選択内容を保存しました。Buckle のメニューを開いて使い始めましょう。設定はいつでも変更できます。";
 "onboarding.permissions.title" = "権限と Finder 拡張機能";
@@ -154,9 +160,7 @@
 "finder.newTextFile.retry.help" = "フォルダと内容を確認し、必要に応じて Finder メニューから再操作してください。";
 "finder.newTextFile.journal.help" = "重複を防ぐためファイル作成を停止しています。記録を保持してエラーを確認してください。";
 "finder.newTextFile.authorization.failed" = "テキストファイル作成を利用できません：%@";
-"dock.settings.title" = "Dock";
 "dock.middleClick.title" = "中クリックでアプリを終了";
-"dock.middleClick.help" = "Buckle のメニューバーで中クリックの動作を選択します。通常終了では保存やキャンセルが可能です。強制終了は毎回確認します。";
 "dock.status.disabled" = "オフ";
 "dock.status.accessibility" = "アクセシビリティの許可が必要です。";
 "dock.status.input.monitoring" = "マウスフィルタの開始には入力監視の許可が必要です。";

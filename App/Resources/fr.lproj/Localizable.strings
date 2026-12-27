@@ -36,7 +36,14 @@
 "finder.operation.failed" = "Impossible de configurer l’extension Finder";
 "finder.retry" = "Vérifier à nouveau";
 "update.check" = "Rechercher les mises à jour…";
-"update.automatic" = "Rechercher automatiquement les mises à jour";
+"update.schedule.title" = "Rechercher les mises à jour";
+"update.schedule.help" = "Définissez la fréquence de recherche ou d’installation automatique des mises à jour.";
+"update.schedule.silent" = "Automatique";
+"update.schedule.onLaunch" = "Au lancement";
+"update.schedule.daily" = "Tous les jours";
+"update.schedule.weekly" = "Toutes les semaines";
+"update.schedule.monthly" = "Tous les mois";
+"update.schedule.never" = "Jamais";
 "update.unconfigured" = "Le flux de mise à jour ou la clé de signature n’est pas configuré.";
 "memory.automation.required" = "Autorisez Buckle à contrôler System Events dans Réglages Système → Confidentialité et sécurité → Automatisation, puis réessayez.";
 "mouse.accessibility.running" = "Redémarrage des utilitaires de souris : %@";
@@ -139,7 +146,6 @@
 "onboarding.finish" = "Commencer à utiliser Buckle";
 "onboarding.updates.disabled" = "La recherche de mises à jour n’est pas disponible dans cette version.";
 "login.pending" = "En attente d’approbation dans Réglages Système.";
-"login.unavailable" = "Le service d’ouverture de session est indisponible. Vérifiez que Buckle est correctement installé.";
 "onboarding.complete.title" = "Configuration terminée";
 "onboarding.complete.help" = "Vos choix ont été enregistrés. Ouvrez le menu de Buckle pour commencer à l’utiliser ou modifier les réglages à tout moment.";
 "onboarding.permissions.title" = "Autorisations et extension du Finder";
@@ -154,9 +160,7 @@
 "finder.newTextFile.retry.help" = "Vérifiez le dossier et son contenu, puis utilisez à nouveau le menu du Finder si nécessaire.";
 "finder.newTextFile.journal.help" = "La création est suspendue pour éviter les doublons. Conservez le journal et examinez l’erreur.";
 "finder.newTextFile.authorization.failed" = "Nouveau fichier texte indisponible : %@";
-"dock.settings.title" = "Dock";
 "dock.middleClick.title" = "Quitter les apps avec le clic du milieu";
-"dock.middleClick.help" = "Choisissez l’action du clic du milieu dans la barre des menus de Buckle. La fermeture normale permet d’enregistrer ou d’annuler ; la fermeture forcée demande toujours confirmation.";
 "dock.status.disabled" = "Désactivé";
 "dock.status.accessibility" = "L’autorisation d’accessibilité est requise.";
 "dock.status.input.monitoring" = "L’autorisation de surveillance de l’entrée est requise pour démarrer le filtre.";

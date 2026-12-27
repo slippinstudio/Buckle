@@ -32,6 +32,19 @@ final class ApplicationSettingsViewController: NSViewController {
         }
     }
 
+    struct LoginItemService {
+        var status: @MainActor () -> SMAppService.Status
+        var register: @MainActor () throws -> Void
+        var unregister: @MainActor () throws -> Void
+        var openSystemSettings: @MainActor () -> Void
+
+        static let mainApp = LoginItemService(
+            status: { SMAppService.mainApp.status },
+            register: { try SMAppService.mainApp.register() },
+            unregister: { try SMAppService.mainApp.unregister() },
+            openSystemSettings: { SMAppService.openSystemSettingsLoginItems() })
+    }
+
     private let dock: DockMiddleClickController
     private let lifecycle: ApplicationLifecycle
     private let memoryPanel: SystemMemoryPanel
@@ -40,12 +53,13 @@ final class ApplicationSettingsViewController: NSViewController {
     private let languagePreferences: ApplicationLanguagePreferences
     private let mouseResetPreferences: MouseResetPreferences
     private let updates: ApplicationUpdateController
+    private let loginItemService: LoginItemService
     private let permissionGuidance: PermissionGuidance
     private let presentError: @MainActor (Error, NSWindow?) -> Void
+    private static let presetMouseResetWaitSeconds = [0, 1, 2, 3, 5, 10, 15, 30, 60]
     private let contentStack = NSStackView()
-    private let mouseResetWaitLabel = NSTextField(labelWithString: "")
     var onChange: (() -> Void)?
-    private var loginStatus = SMAppService.mainApp.status
+    private var loginStatus: SMAppService.Status
     private(set) var selectedCategory = Category.general
 
     init(
@@ -56,6 +70,7 @@ final class ApplicationSettingsViewController: NSViewController {
         finderAutomation: FinderAutomationPermission = FinderAutomationPermission(),
         mouseResetPreferences: MouseResetPreferences = MouseResetPreferences(),
         dock: DockMiddleClickController? = nil,
+        loginItemService: LoginItemService = .mainApp,
         presentError: @escaping @MainActor (Error, NSWindow?) -> Void = { error, window in
             let alert = NSAlert(error: error)
             if let window, window.isVisible {
@@ -72,6 +87,8 @@ final class ApplicationSettingsViewController: NSViewController {
         self.finder = finder
         self.finderAutomation = finderAutomation
         self.updates = updates
+        self.loginItemService = loginItemService
+        self.loginStatus = loginItemService.status()
         self.languagePreferences = languagePreferences
         self.mouseResetPreferences = mouseResetPreferences
         self.permissionGuidance = permissionGuidance
@@ -100,7 +117,7 @@ final class ApplicationSettingsViewController: NSViewController {
         contentStack.orientation = .vertical
         contentStack.alignment = .width
         contentStack.distribution = .fill
-        contentStack.spacing = 12
+        contentStack.spacing = 14
         contentStack.translatesAutoresizingMaskIntoConstraints = false
         document.addSubview(contentStack)
         NSLayoutConstraint.activate([
@@ -128,7 +145,7 @@ final class ApplicationSettingsViewController: NSViewController {
     }
 
     func refresh() {
-        loginStatus = SMAppService.mainApp.status
+        loginStatus = loginItemService.status()
         showCategory()
         onChange?()
     }
@@ -151,7 +168,7 @@ final class ApplicationSettingsViewController: NSViewController {
             _ = finder.moveAuthorizationError
             _ = finder.isBusy
             _ = updates.canCheck
-            _ = updates.automaticChecks
+            _ = updates.checkSchedule
             _ = updates.state
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in
@@ -181,33 +198,31 @@ final class ApplicationSettingsViewController: NSViewController {
             let tools = try mouseResetPreferences.load()
             let editable = !lifecycle.terminationRequested && !lifecycle.isActive(.mouseReset)
             let waitSeconds = try mouseResetPreferences.loadServiceWaitSeconds()
-            let wait = NSStepper()
-            wait.minValue = Double(MouseResetPreferences.serviceWaitRange.lowerBound)
-            wait.maxValue = Double(MouseResetPreferences.serviceWaitRange.upperBound)
-            wait.increment = 1
-            wait.valueWraps = false
-            wait.integerValue = waitSeconds
+            let waitOptions =
+                Self.presetMouseResetWaitSeconds.contains(waitSeconds)
+                ? Self.presetMouseResetWaitSeconds
+                : (Self.presetMouseResetWaitSeconds + [waitSeconds]).sorted()
+            let wait = NSPopUpButton()
+            wait.identifier = NSUserInterfaceItemIdentifier("mouse-reset.service-wait")
             wait.target = self
             wait.action = #selector(changeMouseResetWait(_:))
-            wait.identifier = NSUserInterfaceItemIdentifier("mouse-reset.service-wait")
             wait.setAccessibilityLabel(localized("mouse.settings.wait"))
             wait.isEnabled = editable
-            mouseResetWaitLabel.stringValue = localizedFormat("mouse.settings.wait.seconds", String(waitSeconds))
-            let waitControl = NSStackView(views: [mouseResetWaitLabel, wait])
-            waitControl.orientation = .horizontal
-            waitControl.alignment = .centerY
-            waitControl.spacing = 8
-            let waitHelp = description(localized("mouse.settings.wait.help"))
-            waitHelp.textColor = .secondaryLabelColor
-            let waitHelpRow = NSStackView(views: [waitHelp])
-            waitHelpRow.orientation = .vertical
-            waitHelpRow.alignment = .width
-            waitHelpRow.edgeInsets = NSEdgeInsets(top: 8, left: 0, bottom: 6, right: 0)
+            for seconds in waitOptions {
+                let item = NSMenuItem(
+                    title: localizedFormat("mouse.settings.wait.seconds", String(seconds)),
+                    action: nil, keyEquivalent: "")
+                item.representedObject = seconds
+                wait.menu?.addItem(item)
+                if seconds == waitSeconds { wait.select(item) }
+            }
             addSection(
                 localized("mouse.settings.timing"),
                 rows: [
-                    settingRow(localized("mouse.settings.wait"), control: waitControl),
-                    waitHelpRow,
+                    settingRow(
+                        localized("mouse.settings.wait"),
+                        subtitle: localized("mouse.settings.wait.help"),
+                        control: wait)
                 ])
             let add = NSButton(
                 title: localized("mouse.settings.add"), target: self, action: #selector(addMouseResetApplications))
@@ -219,7 +234,7 @@ final class ApplicationSettingsViewController: NSViewController {
             add.identifier = NSUserInterfaceItemIdentifier("mouse-reset.add")
             let rows: [NSView] =
                 tools.isEmpty
-                ? [description(localized("mouse.settings.empty"))]
+                ? [noticeRow(localized("mouse.settings.empty"))]
                 : tools.map { mouseResetRow($0, editable: editable) }
             addSection(localized("mouse.settings.applications"), rows: rows, accessory: add)
         } catch {
@@ -227,12 +242,13 @@ final class ApplicationSettingsViewController: NSViewController {
         }
     }
 
-    @objc private func changeMouseResetWait(_ sender: NSStepper) {
+    @objc private func changeMouseResetWait(_ sender: NSPopUpButton) {
         guard !lifecycle.terminationRequested, !lifecycle.isActive(.mouseReset) else { return }
+        guard let seconds = sender.selectedItem?.representedObject as? Int else {
+            preconditionFailure("Mouse reset wait menu items must identify an integer second count")
+        }
         do {
-            try mouseResetPreferences.saveServiceWaitSeconds(sender.integerValue)
-            mouseResetWaitLabel.stringValue = localizedFormat(
-                "mouse.settings.wait.seconds", String(sender.integerValue))
+            try mouseResetPreferences.saveServiceWaitSeconds(seconds)
         } catch { present(error) }
     }
 
@@ -271,7 +287,7 @@ final class ApplicationSettingsViewController: NSViewController {
         row.orientation = .horizontal
         row.alignment = .centerY
         row.spacing = 8
-        row.heightAnchor.constraint(equalToConstant: 40).isActive = true
+        row.heightAnchor.constraint(equalToConstant: 44).isActive = true
         return row
     }
 
@@ -330,34 +346,16 @@ final class ApplicationSettingsViewController: NSViewController {
             if language == languagePreferences.selection { languages.select(languages.lastItem) }
         }
         languages.setAccessibilityLabel(localized("language.label"))
-        addSection(localized("settings.language"), rows: [settingRow(localized("language.label"), control: languages)])
-        addDescription(localized("language.restart.help"))
-        addSection(localized("settings.startup"), rows: startupRows())
-        addSection(localized("settings.updates"), rows: updateRows())
         addSection(
-            localized("dock.settings.title"),
+            localized("settings.language"),
             rows: [
                 settingRow(
-                    localized("dock.middleClick.title"),
-                    control: toggle(
-                        localized("dock.middleClick.title"), enabled: dock.isEnabled,
-                        action: #selector(changeDockMiddleClick(_:)), available: !lifecycle.terminationRequested)),
-                description(localized("dock.middleClick.help")),
-                description(dock.status.title),
+                    localized("language.label"),
+                    subtitle: localized("language.restart.help"),
+                    control: languages)
             ])
-        if dock.status == .accessibilityRequired {
-            contentStack.addArrangedSubview(
-                button(localized("permissions.authorize"), action: #selector(openAccessibility(_:))))
-        } else if dock.status == .inputMonitoringRequired {
-            contentStack.addArrangedSubview(
-                button(localized("permissions.authorize"), action: #selector(openInputMonitoring)))
-        }
-    }
-
-    @objc private func changeDockMiddleClick(_ sender: NSSwitch) {
-        guard !lifecycle.terminationRequested else { return }
-        dock.setEnabled(sender.state == .on)
-        refresh()
+        addSection(localized("settings.startup"), rows: startupRows())
+        addSection(localized("settings.updates"), rows: updateRows())
     }
 
     @objc private func openInputMonitoring() {
@@ -372,33 +370,61 @@ final class ApplicationSettingsViewController: NSViewController {
     }
 
     private func startupRows() -> [NSView] {
+        // Fresh installs, reinstalls, and ad-hoc re-signed builds have no BTM record yet, so
+        // SMAppService.mainApp.status reports .notFound. Keep the toggle enabled so users can register.
         var rows = [
             settingRow(
                 localized("login.launch"),
                 control: toggle(
                     localized("login.launch"), enabled: loginStatus == .enabled || loginStatus == .requiresApproval,
                     action: #selector(changeLaunchAtLogin(_:)),
-                    available: loginStatus != .notFound && !lifecycle.terminationRequested))
+                    available: !lifecycle.terminationRequested))
         ]
         if loginStatus == .requiresApproval {
-            rows.append(description(localized("login.pending")))
-            rows.append(button(localized("login.approve"), action: #selector(approveLogin)))
-        } else if loginStatus == .notFound {
-            rows.append(description(localized("login.unavailable")))
+            rows.append(
+                noticeRow(
+                    localized("login.pending"), color: .systemOrange,
+                    action: button(localized("login.approve"), action: #selector(approveLogin))))
         }
         return rows
     }
 
     private func updateRows() -> [NSView] {
+        let picker = NSPopUpButton()
+        picker.identifier = NSUserInterfaceItemIdentifier("application-settings.update-schedule")
+        picker.target = self
+        picker.action = #selector(changeUpdateSchedule(_:))
+        picker.isEnabled = updates.isAvailable && !lifecycle.terminationRequested
+        picker.setAccessibilityLabel(localized("update.schedule.title"))
+        let groups: [[UpdateCheckSchedule]] = [
+            [.silent, .onLaunch],
+            [.daily, .weekly, .monthly],
+            [.never],
+        ]
+        for (groupIndex, group) in groups.enumerated() {
+            if groupIndex > 0 { picker.menu?.addItem(.separator()) }
+            for schedule in group {
+                let title: String
+                switch schedule {
+                case .silent: title = localized("update.schedule.silent")
+                case .onLaunch: title = localized("update.schedule.onLaunch")
+                case .daily: title = localized("update.schedule.daily")
+                case .weekly: title = localized("update.schedule.weekly")
+                case .monthly: title = localized("update.schedule.monthly")
+                case .never: title = localized("update.schedule.never")
+                }
+                picker.addItem(withTitle: title)
+                picker.lastItem?.representedObject = schedule.rawValue
+                if schedule == updates.checkSchedule { picker.select(picker.lastItem) }
+            }
+        }
         var rows = [
             settingRow(
-                localized("update.automatic"),
-                control: toggle(
-                    localized("update.automatic"), enabled: updates.automaticChecks,
-                    action: #selector(changeAutomaticUpdates(_:)),
-                    available: updates.isAvailable && !lifecycle.terminationRequested))
+                localized("update.schedule.title"),
+                subtitle: localized("update.schedule.help"),
+                control: picker)
         ]
-        if let status = updates.status { rows.append(description(status)) }
+        if let status = updates.status { rows.append(noticeRow(status, color: .systemRed)) }
         return rows
     }
 
@@ -410,9 +436,11 @@ final class ApplicationSettingsViewController: NSViewController {
                 permissionRows() + [
                     settingRow(localized("settings.finder.actions"), control: finderPermissionControl())
                 ]
-            if let error = memoryPanel.permissionError { rows.append(description(error)) }
-            if case .failed(let message) = finderAutomation.state { rows.append(description(message)) }
-            if let message = finderStatusMessage { rows.append(description(message)) }
+            if let error = memoryPanel.permissionError { rows.append(noticeRow(error, color: .systemRed)) }
+            if case .failed(let message) = finderAutomation.state {
+                rows.append(noticeRow(message, color: .systemRed))
+            }
+            if let message = finderStatusMessage { rows.append(noticeRow(message, color: .systemRed)) }
             return rows
         case .finder:
             var rows: [NSView] = []
@@ -435,15 +463,17 @@ final class ApplicationSettingsViewController: NSViewController {
                 }
             } else {
                 rows.append(settingRow(localized("settings.finder.actions"), control: finderPermissionControl()))
-                if let message = finderStatusMessage { rows.append(description(message)) }
+                if let message = finderStatusMessage { rows.append(noticeRow(message, color: .systemRed)) }
             }
-            if let message = finder.moveAuthorizationError { rows.append(description(message)) }
-            if let message = finder.newTextFileAuthorizationError { rows.append(description(message)) }
+            if let message = finder.moveAuthorizationError { rows.append(noticeRow(message, color: .systemRed)) }
+            if let message = finder.newTextFileAuthorizationError {
+                rows.append(noticeRow(message, color: .systemRed))
+            }
             return rows
         case .preferences:
             var rows = startupRows() + updateRows()
-            if case .disabled = updates.state { rows.append(description(localized("onboarding.updates.disabled"))) }
-            rows.append(description(localized("onboarding.menu.help")))
+            if case .disabled = updates.state { rows.append(noticeRow(localized("onboarding.updates.disabled"))) }
+            rows.append(noticeRow(localized("onboarding.menu.help")))
             return rows
         }
     }
@@ -501,11 +531,26 @@ final class ApplicationSettingsViewController: NSViewController {
     }
 
     private func showPermissions() {
-        addSection(
-            localized("settings.permissions"),
-            rows: permissionRows() + [
+        var rows =
+            permissionRows() + [
                 settingRow(localized("settings.finder.actions"), control: finderPermissionControl())
-            ])
+            ]
+        let dockTitle = localized("dock.middleClick.title")
+        switch dock.status {
+        case .disabled, .running, .suspended:
+            break
+        case .accessibilityRequired:
+            // Top Accessibility row already provides the Authorize button; only add context here.
+            rows.append(noticeRow("\(dockTitle): \(dock.status.title)", color: .systemOrange))
+        case .inputMonitoringRequired:
+            rows.append(
+                noticeRow(
+                    "\(dockTitle): \(dock.status.title)", color: .systemOrange,
+                    action: button(localized("permissions.authorize"), action: #selector(openInputMonitoring))))
+        case .unavailable, .quitRejected:
+            rows.append(noticeRow("\(dockTitle): \(dock.status.title)", color: .systemRed))
+        }
+        addSection(localized("settings.permissions"), rows: rows)
         if let error = memoryPanel.error ?? memoryPanel.permissionError { addDescription(error) }
         if case .failed(let message) = finderAutomation.state { addDescription(message) }
         if let message = finder.moveAuthorizationError { addDescription(message) }
@@ -667,26 +712,83 @@ final class ApplicationSettingsViewController: NSViewController {
         card.widthAnchor.constraint(equalTo: contentStack.widthAnchor).isActive = true
     }
 
-    private func settingRow(_ title: String, control: NSView) -> NSView {
+    private func paddedRow(_ content: NSView, vertical: CGFloat = 8) -> NSView {
+        // Explicit container constraints prevent NSStackView from collapsing vertical edgeInsets
+        // around multiline wrapping labels.
+        let container = NSView()
+        content.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(content)
+        NSLayoutConstraint.activate([
+            content.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            content.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            content.topAnchor.constraint(equalTo: container.topAnchor, constant: vertical),
+            content.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -vertical),
+        ])
+        return container
+    }
+
+    private func settingRow(_ title: String, subtitle: String? = nil, control: NSView) -> NSView {
         let label = description(title)
         label.alignment = .left
         label.setContentHuggingPriority(.defaultHigh, for: .horizontal)
+        let leadingView: NSView
+        if let subtitle {
+            let subtitleLabel = NSTextField(wrappingLabelWithString: subtitle)
+            subtitleLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+            subtitleLabel.textColor = .secondaryLabelColor
+            subtitleLabel.alignment = .left
+            subtitleLabel.isSelectable = true
+            subtitleLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
+            subtitleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            let stack = NSStackView(views: [label, subtitleLabel])
+            stack.orientation = .vertical
+            stack.alignment = .leading
+            stack.spacing = 2
+            stack.setContentHuggingPriority(.defaultLow, for: .horizontal)
+            stack.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            leadingView = stack
+        } else {
+            label.setContentHuggingPriority(.defaultLow, for: .horizontal)
+            label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            leadingView = label
+        }
         control.setContentHuggingPriority(.required, for: .horizontal)
         control.setContentCompressionResistancePriority(.required, for: .horizontal)
-        let spacer = NSView()
-        spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        let row = NSStackView(views: [label, spacer, control])
+        let row = NSStackView(views: [leadingView, control])
         row.orientation = .horizontal
         row.distribution = .fill
         row.alignment = .centerY
         row.spacing = 12
-        row.edgeInsets = NSEdgeInsets(top: 8, left: 0, bottom: 8, right: 0)
-        return row
+        return paddedRow(row, vertical: 8)
+    }
+
+    private func noticeRow(_ text: String, color: NSColor = .secondaryLabelColor, action: NSView? = nil) -> NSView {
+        let label = NSTextField(wrappingLabelWithString: text)
+        label.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        label.textColor = color
+        label.alignment = .left
+        label.isSelectable = true
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let row: NSStackView
+        if let action {
+            // Stack action below the message so long localized buttons do not crush text at 400pt width.
+            action.setContentHuggingPriority(.required, for: .horizontal)
+            action.setContentCompressionResistancePriority(.required, for: .horizontal)
+            row = NSStackView(views: [label, action])
+            row.orientation = .vertical
+            row.alignment = .leading
+            row.spacing = 8
+        } else {
+            row = NSStackView(views: [label])
+            row.orientation = .vertical
+            row.alignment = .width
+        }
+        return paddedRow(row, vertical: 8)
     }
 
     private func toggle(_ title: String, enabled: Bool, action: Selector, available: Bool = true) -> NSSwitch {
         let control = NSSwitch()
-        control.controlSize = .small
+        control.controlSize = .mini
         control.state = enabled ? .on : .off
         control.target = self
         control.action = action
@@ -719,12 +821,12 @@ final class ApplicationSettingsViewController: NSViewController {
         let sourceWindow = sender.window
         do {
             if sender.state == .on {
-                try SMAppService.mainApp.register()
+                try loginItemService.register()
             } else {
-                try SMAppService.mainApp.unregister()
+                try loginItemService.unregister()
             }
             refresh()
-            if loginStatus == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }
+            if loginStatus == .requiresApproval { loginItemService.openSystemSettings() }
         } catch {
             refresh()
             present(error, in: sourceWindow)
@@ -738,8 +840,13 @@ final class ApplicationSettingsViewController: NSViewController {
         languagePreferences.select(language)
     }
 
-    @objc private func approveLogin() { SMAppService.openSystemSettingsLoginItems() }
-    @objc private func changeAutomaticUpdates(_ sender: NSSwitch) { updates.setAutomaticChecks(sender.state == .on) }
+    @objc private func approveLogin() { loginItemService.openSystemSettings() }
+    @objc private func changeUpdateSchedule(_ sender: NSPopUpButton) {
+        guard let rawValue = sender.selectedItem?.representedObject as? String,
+            let schedule = UpdateCheckSchedule(rawValue: rawValue)
+        else { preconditionFailure("Update schedule menu items must identify a supported schedule") }
+        updates.setCheckSchedule(schedule)
+    }
     @objc private func checkUpdates() { updates.checkForUpdates() }
     func requestPermission(_ requirement: PermissionRequirement, from view: NSView) {
         guard !lifecycle.terminationRequested else { return }
@@ -857,10 +964,10 @@ final class ApplicationSettingsCardView: NSView {
         addSubview(stack)
         for row in rows { row.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true }
         NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
-            stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
-            stack.topAnchor.constraint(equalTo: topAnchor, constant: 3),
-            stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -3),
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
+            stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
+            stack.topAnchor.constraint(equalTo: topAnchor, constant: 4),
+            stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -4),
         ])
     }
 

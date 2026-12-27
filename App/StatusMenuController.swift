@@ -105,7 +105,16 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         menu.addItem(browserMenu(enabled: acceptingWork))
         menu.addItem(
             action(localized("dock.middleClick.title"), symbol: "computermouse", enabled: acceptingWork) { owner in
-                owner.dock.setEnabled(!owner.dock.isEnabled)
+                let enabling = !owner.dock.isEnabled
+                owner.dock.setEnabled(enabling)
+                if enabling {
+                    switch owner.dock.status {
+                    case .accessibilityRequired, .inputMonitoringRequired, .unavailable:
+                        owner.openSettings(.permissions)
+                    case .disabled, .running, .suspended, .quitRejected:
+                        break
+                    }
+                }
             })
         menu.items.last?.state = dock.isEnabled ? .on : .off
         let dockActions = NSMenuItem(title: localized("dock.quit.action"), action: nil, keyEquivalent: "")

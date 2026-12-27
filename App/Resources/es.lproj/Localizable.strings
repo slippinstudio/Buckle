@@ -36,7 +36,14 @@
 "finder.operation.failed" = "No se pudo configurar la extensión de Finder";
 "finder.retry" = "Volver a comprobar";
 "update.check" = "Buscar actualizaciones…";
-"update.automatic" = "Buscar actualizaciones automáticamente";
+"update.schedule.title" = "Buscar actualizaciones";
+"update.schedule.help" = "Define con qué frecuencia Buckle busca o instala actualizaciones automáticamente.";
+"update.schedule.silent" = "Automático";
+"update.schedule.onLaunch" = "Al iniciar";
+"update.schedule.daily" = "Diariamente";
+"update.schedule.weekly" = "Semanalmente";
+"update.schedule.monthly" = "Mensualmente";
+"update.schedule.never" = "Nunca";
 "update.unconfigured" = "El canal de actualizaciones o la clave de firma no está configurado.";
 "memory.automation.required" = "Permite que Buckle controle System Events en Ajustes del Sistema → Privacidad y seguridad → Automatización y vuelve a intentarlo.";
 "mouse.accessibility.running" = "Reiniciando utilidades del ratón: %@";
@@ -139,7 +146,6 @@
 "onboarding.finish" = "Empezar a usar Buckle";
 "onboarding.updates.disabled" = "La búsqueda de actualizaciones no está disponible en esta compilación.";
 "login.pending" = "Esperando aprobación en Ajustes del Sistema.";
-"login.unavailable" = "El servicio de inicio de sesión no está disponible. Comprueba que Buckle esté instalado correctamente.";
 "onboarding.complete.title" = "Configuración completada";
 "onboarding.complete.help" = "Tus opciones se han guardado. Abre el menú de Buckle para empezar a usarlo o cambiar los ajustes en cualquier momento.";
 "onboarding.permissions.title" = "Permisos y extensión de Finder";
@@ -154,9 +160,7 @@
 "finder.newTextFile.retry.help" = "Comprueba la carpeta y su contenido y vuelve a usar el menú del Finder si es necesario.";
 "finder.newTextFile.journal.help" = "La creación está pausada para evitar duplicados. Conserva el registro y comprueba el error.";
 "finder.newTextFile.authorization.failed" = "Nuevo archivo de texto no disponible: %@";
-"dock.settings.title" = "Dock";
 "dock.middleClick.title" = "Cerrar apps con el clic central";
-"dock.middleClick.help" = "Elige la acción del clic central en la barra de menús de Buckle. La salida normal permite guardar o cancelar; forzar salida pide confirmación cada vez.";
 "dock.status.disabled" = "Desactivado";
 "dock.status.accessibility" = "Se necesita permiso de accesibilidad.";
 "dock.status.input.monitoring" = "Se necesita permiso de monitorización de entrada para iniciar el filtro del ratón.";

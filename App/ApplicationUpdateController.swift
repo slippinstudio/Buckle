@@ -12,13 +12,16 @@ final class ApplicationUpdateController {
 
     private(set) var state: State = .disabled
     private(set) var canCheck = false
-    private(set) var automaticChecks = false
+    private(set) var checkSchedule: UpdateCheckSchedule
     @ObservationIgnored private var controller: SPUStandardUpdaterController?
     @ObservationIgnored private var observations: Set<AnyCancellable> = []
     @ObservationIgnored private let bundle: Bundle
+    @ObservationIgnored private let defaults: UserDefaults
 
-    init(bundle: Bundle = .main) {
+    init(bundle: Bundle = .main, defaults: UserDefaults = .standard) {
         self.bundle = bundle
+        self.defaults = defaults
+        self.checkSchedule = UpdateCheckSchedule.load(from: defaults)
     }
 
     func start() {
@@ -32,15 +35,24 @@ final class ApplicationUpdateController {
             guard case .enabled = configuration else { return }
             let controller = SPUStandardUpdaterController(
                 startingUpdater: false, updaterDelegate: nil, userDriverDelegate: nil)
+            applySchedule(checkSchedule, to: controller.updater)
             try controller.updater.start()
             self.controller = controller
             state = .ready
-            // Sparkle delivers these KVO changes on the main thread and owns the persisted preference.
+            if checkSchedule.checksOnLaunch {
+                controller.updater.checkForUpdatesInBackground()
+            }
+            // Sparkle delivers these KVO changes on the main thread.
             controller.updater.publisher(for: \.canCheckForUpdates)
                 .sink { [weak self] in self?.canCheck = $0 }
                 .store(in: &observations)
-            controller.updater.publisher(for: \.automaticallyChecksForUpdates)
-                .sink { [weak self] in self?.automaticChecks = $0 }
+            // Keep update.checkSchedule in sync when users opt into auto-updates inside Sparkle's own alert.
+            controller.updater.publisher(for: \.automaticallyDownloadsUpdates)
+                .dropFirst()
+                .sink { [weak self] automaticallyDownloads in
+                    guard let self, automaticallyDownloads, self.checkSchedule != .silent else { return }
+                    self.setCheckSchedule(.silent)
+                }
                 .store(in: &observations)
         } catch is UpdateConfiguration.ConfigurationError {
             state = .unconfigured
@@ -65,7 +77,19 @@ final class ApplicationUpdateController {
         controller?.checkForUpdates(nil)
     }
 
-    func setAutomaticChecks(_ enabled: Bool) {
-        controller?.updater.automaticallyChecksForUpdates = enabled
+    func setCheckSchedule(_ schedule: UpdateCheckSchedule) {
+        checkSchedule = schedule
+        schedule.save(to: defaults)
+        if let updater = controller?.updater {
+            applySchedule(schedule, to: updater)
+        }
+    }
+
+    private func applySchedule(_ schedule: UpdateCheckSchedule, to updater: SPUUpdater) {
+        updater.automaticallyChecksForUpdates = schedule.automaticallyChecksForUpdates
+        updater.automaticallyDownloadsUpdates = schedule.automaticallyDownloadsUpdates
+        if let interval = schedule.updateCheckInterval {
+            updater.updateCheckInterval = interval
+        }
     }
 }
