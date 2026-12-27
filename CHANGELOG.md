@@ -2,14 +2,19 @@
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-12-27
+
 ### Improved
-- Replaced the automatic update check toggle with a frequency dropdown (Auto-Update, On Launch, Daily, Weekly, Monthly, Never), keeping new users opted out (Never) by default and migrating legacy `SUEnableAutomaticChecks = true` preferences to Daily.
+- Replaced the automatic update check toggle with a frequency dropdown (On Launch, Daily, Weekly, Monthly, Never; defaulting to Weekly) and a separate Automatically Install Updates switch (default off) with bidirectional Sparkle sync.
+- Unified the settings window (`Buckle Settings` title, `18pt` toolbar icons, `.mini` switches, native rounded-rectangle prominent buttons, and adaptive content height with cross-screen bounds clamping).
+- Unified the About page layout (`112×112` icon, `30pt` title, version badge, native check-for-updates button, and bottom-anchored dynamic `2024-<year>` copyright).
 - Replaced the mouse reset wait stepper with a preset seconds dropdown (0, 1, 2, 3, 5, 10, 15, 30, 60 s) while preserving any existing custom integer value.
 - Removed the duplicate Dock middle-click switch from General settings (it stays in the menu bar, opening Settings → Permissions when required access is missing).
 - Refined Settings card layout with inline secondary subtitles, consistent padding and semantic colors for in-card notices, vertical action layout for narrow windows, and `.mini` switches.
 
 ### Fixed
 - Kept the Launch at Login switch interactive when macOS reports `.notFound` (no BTM record yet after a fresh install, reinstall, or ad-hoc rebuild) so users can register instead of seeing an unavailable error.
+- Guarded update preference handlers against termination and skipped redundant layout/height recalculations when the settings window is hidden or re-presented.
 
 ## [0.4.2] - 2026-12-27
 
