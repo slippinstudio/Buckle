@@ -22,7 +22,7 @@ Sparkle 2.10.0 通过 Xcode SPM 依赖仅链接到主应用，锁文件纳入 Gi
 
 引导与设置窗口同时打开时，操作错误跟随发起操作的窗口展示。Finder 配置损坏或读取失败时，功能页显示真实错误，并复用已有恢复配置或重试入口；恢复成功后重新显示五项功能开关。请求退出会暂时隐藏引导，取消退出后恢复此前可见的窗口及原步骤，不计为关闭引导；此前已经隐藏的引导不会因此自动打开。
 
-登录启动使用 `SMAppService.mainApp`，区分已启用、等待系统批准和服务不可用。Sparkle 只提供自动检查选项，不新增自动下载或安装开关。`SUEnableAutomaticChecks = NO` 作为默认值，避免 Sparkle 再次弹出自动检查许可提示；用户选择仍由 Sparkle 自己保存，不另外复制更新偏好。新用户跳过此项时保持自动检查关闭，已有偏好不覆盖，手动检查保持独立。更新关闭的开发／测试构建显示不可用，不伪装为已成功设置。
+登录启动使用 `SMAppService.mainApp`，区分已启用、等待系统批准和未注册状态；全新安装、重装或 ad-hoc 重签后系统返回 `.notFound` 时视为关闭并保持开关可点击以允许注册，真实注册／注销失败错误会直接提示。更新检查频率通过「设置 → 通用 → 更新」中的下拉菜单选择（自动静默更新、启动时、每日一次、每周一次、每月一次、从不），其中「自动静默更新」会启用自动下载与安装。偏好保存在 Buckle 的 `update.checkSchedule`，未设置时兼容读取旧的 `SUEnableAutomaticChecks`（仅 `true` 映射为每日一次，未设置或 `false` 均默认为从不）。`SUEnableAutomaticChecks = NO` 仍作为 Info.plist 默认值，避免 Sparkle 再次弹出自动检查许可提示。手动检查更新保持独立。更新关闭的开发／测试构建禁用下拉菜单，不伪装为已成功设置。
 
 ## README 与截图
 
@@ -120,7 +120,7 @@ GitHub 仓库 `slippinstudio/Buckle` 已配置 Secret `SPARKLE_ED_PRIVATE_KEY`�
 
 ### App 更新与发布
 
-`ApplicationUpdateController` 管理一个 Sparkle 标准更新器；主应用确认单实例后立即启动更新服务，不依赖用户激活应用或打开设置。设置窗口的通用页仅提供自动检查开关，手动检查更新统一放在关于页；自动检查开关直接读写 Sparkle 自己持久化的偏好，并通过主线程 KVO 更新界面，不在每次启动时覆盖用户选择。检查不可用时禁用入口，配置错误或启动失败在设置窗口中明确显示。网络错误及下载安装交给 Sparkle 原生界面。八种语言均补齐入口文本。
+`ApplicationUpdateController` 管理一个 Sparkle 标准更新器；主应用确认单实例后立即启动更新服务，不依赖用户激活应用或打开设置。设置窗口的通用页提供更新检查频率下拉菜单，手动检查更新统一放在关于页；频率偏好保存在 `update.checkSchedule` 并在启动与切换时同步应用到 Sparkle，兼容旧的 `SUEnableAutomaticChecks` 偏好。检查不可用时禁用入口，配置错误或启动失败在设置窗口中明确显示。网络错误及下载安装交给 Sparkle 原生界面。八种语言均补齐入口文本。
 
 统一使用 `APP_UPDATER_ENABLED` 构建设置写入包内 `AppUpdaterEnabled`，updater 创建前读取实际包内值。Debug、普通 CI 与测试 Package 禁用更新；正式 Release 启用更新及 HTTPS 地址 `https://slippinstudio.github.io/homebrew-tap/buckle/appcast.xml`。`SURequireSignedFeed` 与 `SUVerifyUpdateBeforeExtraction` 始终开启。关于页在配置缺失或初始化失败时显示不可用原因；开发模式仍按既有约定不显示开发提示。
 
@@ -140,7 +140,7 @@ GitHub 仓库 `slippinstudio/Buckle` 已配置 Secret `SPARKLE_ED_PRIVATE_KEY`�
 - 浏览器启动沿用个人脚本的资料目录语义：不传 `--user-data-dir`、`--profile-directory` 或无痕参数，不创建、复制或修改用户资料目录。Chromium 使用已有浏览器资料及其自身的用户选择逻辑；多个资料时不猜测哪个账户应当打开。Chromium 只传语言开关；Safari 使用本次进程的 AppleLanguages 参数。不修改持久化语言偏好。日语启动按原脚本传入 `TZ=Asia/Tokyo`，Chromium 参数为 `--lang=ja-JP --accept-lang=ja-JP,ja`；其他语言未约定唯一地区，保留系统时区。启动前统一检查浏览器是否正在运行，已运行时只提示“浏览器已经在运行”，不退出或重启浏览器。旧版本已创建的 `~/Library/Application Support/Buckle/BrowserProfiles/` 保留原样，但不再用于启动，不自动合并或删除其中数据。依据：[Chromium 用户资料目录](https://chromium.googlesource.com/chromium/src/+/HEAD/docs/user_data_dir.md)、[NSWorkspace 启动参数](https://developer.apple.com/documentation/appkit/nsworkspace/openconfiguration/arguments)。
 - 应用语言偏好保存在 Buckle 的 UserDefaults；登录项状态以 `SMAppService.mainApp.status` 为准。内存提醒已移除，不再读取提醒偏好、定时采样或监听内存压力。
 - 鼠标重置：在「设置 → 鼠标重置」中用添加应用及逐行移除管理统一名单，默认包含 Moom、MonitorControl、BetterMouse、iShot Pro；应用选择器拒绝非 App 和 Buckle 自身，同一 bundle ID 不重复添加。名单以 bundle ID 与显示名称保存在 Buckle 的 `mouseReset.applications` 偏好中，未设置时使用默认名单，已保存的空名单不会恢复默认。名单记录损坏时停止鼠标重置并报告错误，不清空记录、不自动恢复默认名单；这与已卸载应用的跳过行为不同。通过系统按 bundle ID 查找已安装应用，用 NSRunningApplication 请求退出并等待其实际结束，通过 NSWorkspace 后台重启。失败回滚只恢复本次成功发出退出请求的已运行工具；未运行或拒绝退出的工具不会被恢复逻辑额外启动。每次重置均刷新当前用户的 `cfprefsd`；`tccd` 通过系统管理员授权执行固定命令刷新。不调用个人脚本、不打开终端、不获取或保存密码。不强制终止拒绝退出的工具，等待超时后报告失败并恢复可恢复的应用。
-- 重置流程：固定执行统一退出应用、刷新当前用户的偏好服务及不限用户的系统权限服务、统一重新打开、检查运行状态，不提供仅重启应用的模式。服务刷新沿用个人脚本的目的与范围，通过系统窗口请求管理员授权。执行时读取本次名单并快照正在运行的应用。已卸载或找不到的应用直接跳过，空名单或全都缺失也继续刷新服务；原本未运行的应用不会启动。偏好与权限服务刷新后，按「设置 → 鼠标重置」中的等待秒数再统一恢复应用；默认 3 秒，可设 0–60 整秒，0 表示不额外等待。等待秒数单独保存在 `mouseReset.serviceWaitSeconds`，不改变已有应用名单格式；重置开始前读取并固定本次值，设置页在重置中禁止编辑。该等待不代表已验证服务就绪。设置页在重置期间禁止编辑名单，恢复使用本次快照，不重新读取设置。进度按实际步骤推进，失败恢复完成后才显示结果；成功或失败状态保留到点击「确定」，菜单栏图标同步切换。图标的无障碍描述包含当前步骤或结果，完成与失败通过 Apple 无障碍通知播报。
+- 重置流程：固定执行统一退出应用、刷新当前用户的偏好服务及不限用户的系统权限服务、统一重新打开、检查运行状态，不提供仅重启应用的模式。服务刷新沿用个人脚本的目的与范围，通过系统窗口请求管理员授权。执行时读取本次名单并快照正在运行的应用。已卸载或找不到的应用直接跳过，空名单或全都缺失也继续刷新服务；原本未运行的应用不会启动。偏好与权限服务刷新后，按「设置 → 鼠标重置」中的等待秒数再统一恢复应用；默认 3 秒，界面提供 0/1/2/3/5/10/15/30/60 秒预设下拉菜单（同时保留 0–60 秒内已保存的自定义整秒），0 表示不额外等待。等待秒数单独保存在 `mouseReset.serviceWaitSeconds`，不改变已有应用名单格式；重置开始前读取并固定本次值，设置页在重置中禁止编辑。该等待不代表已验证服务就绪。设置页在重置期间禁止编辑名单，恢复使用本次快照，不重新读取设置。进度按实际步骤推进，失败恢复完成后才显示结果；成功或失败状态保留到点击「确定」，菜单栏图标同步切换。图标的无障碍描述包含当前步骤或结果，完成与失败通过 Apple 无障碍通知播报。
 - Finder：自定义菜单文字通过共享配置中的可选 `language` 字段跟随主应用当前运行语言，旧配置兼容；主应用初始化时固定本次语言，语言设置仍在重启 Buckle 后生效。扩展按该语言读取自身资源，不更改系统语言。内嵌 Finder Sync 扩展通过 `menu(for:)` 返回一级菜单项，使用系统 AirDrop 的标题和图标。扩展仅观察启动卷根目录 `/`，不再注册其他已挂载卷或监听卷挂载变化，避免触发 Finder Sync 将外置盘、磁盘映像或网络卷的侧边栏图标替换为 Buckle 应用图标。通过带参数校验的 `buckle://finder/airdrop` URL 将文件选择交给包含它的主应用；主应用再次检查开关并调用公开 NSSharingService，不使用 shell 拼接文件路径。打开主应用失败时，扩展切回主线程显示重试提示，不只记录日志。
 - Finder 开关：`~/Library/Application Support/Buckle/Finder/menus.json`，目录权限 700、文件权限 600，原子保存；扩展每次右键重新读取。主应用负责写入，沙盒扩展仅有该目录的 home-relative read-only 临时例外，不使用 App Groups、Team 或 provisioning。真实用户目录通过 `getpwuid_r` 读取，避免 Foundation 将路径重定向到扩展容器。配置文件缺失时五项右键菜单功能默认全部关闭；已有配置保留。配置损坏时明确报错，确认恢复默认前先备份原文件，恢复后五项功能全部关闭。
 - 菜单栏菜单底部显示扩展缺失、未注册、未启用或操作失败的状态提示，启用后隐藏；访达扩展的状态与必要处理入口统一位于「设置 → 权限」的访达右键菜单行；已启用时显示绿色文字和勾选标识，异常时才显示对应处理操作。配置解码失败有独立状态和确认后恢复默认配置的入口，恢复前在同目录创建 `menus-backup-<UUID>.json`；备份失败则不覆盖原文件。已运行时重新打开 App 显示设置窗口，Finder 的错误说明直接指向菜单栏设置入口。通过系统公开接口打开扩展管理界面，通过 `pluginkit` 注册和请求启用，随后读取实际状态，不把命令执行成功等同于系统已启用。菜单打开及应用激活时刷新状态。单独关闭 AirDrop 入口不会禁用整个扩展，便于以后增加其他入口。
@@ -149,7 +149,7 @@ GitHub 仓库 `slippinstudio/Buckle` 已配置 Secret `SPARKLE_ED_PRIVATE_KEY`�
 
 ### Dock 中键退出
 
-「设置 → 通用 → Dock」中的「中键点击退出应用」是独立开关，默认关闭，保存在 UserDefaults 的 `dock.middleClick.enabled`。菜单栏提供与设置同步的开关，以及「中键动作」二级单选菜单：「正常退出」为默认动作，「强制退出…」为另一选项，选择持久保存；不在设置页增加模式，不在每次中键点击后弹出动作菜单。仅使用公开 CGEvent session active event tap，关注中键（button 2）的按下、拖动和松开，不使用私有 MultiTouch 接口，不增加 Helper。通过公开 AX 读取 Dock 应用图标的 URL，唯一匹配普通运行应用的 `NSRunningApplication`，并绑定 PID 与 launchDate；排除 Finder、Dock、WindowManager 与 Buckle。后台识别至少两次相隔 50 毫秒的稳定采样，缓存最多新鲜 150 毫秒；快速首次点击可能直接传给系统。仅在同一图标松开且移动不超过 6pt 时进入后台复核，再按本次动作处理。正常模式发送 `terminate()`，应用可以提示保存或取消退出。强制模式每次先显示原生 `NSAlert`，提醒未保存内容可能丢失；取消不执行。确认后再次验证原应用的 PID、launchDate 与身份，再调用 `forceTerminate()`，只处理该实例，不扩展到所有 Helper，不因普通退出失败自动升级强退，不自动重试，也不增加权限。
+菜单栏提供「中键点击退出应用」开关（默认关闭，保存在 UserDefaults 的 `dock.middleClick.enabled`），以及「中键动作」二级单选菜单：「正常退出」为默认动作，「强制退出…」为另一选项，选择持久保存；不在「设置 → 通用」重复放置该开关，也不在每次中键点击后弹出动作菜单。权限缺失或启动失败状态统一在「设置 → 权限」中提示。仅使用公开 CGEvent session active event tap，关注中键（button 2）的按下、拖动和松开，不使用私有 MultiTouch 接口，不增加 Helper。通过公开 AX 读取 Dock 应用图标的 URL，唯一匹配普通运行应用的 `NSRunningApplication`，并绑定 PID 与 launchDate；排除 Finder、Dock、WindowManager 与 Buckle。后台识别至少两次相隔 50 毫秒的稳定采样，缓存最多新鲜 150 毫秒；快速首次点击可能直接传给系统。仅在同一图标松开且移动不超过 6pt 时进入后台复核，再按本次动作处理。正常模式发送 `terminate()`，应用可以提示保存或取消退出。强制模式每次先显示原生 `NSAlert`，提醒未保存内容可能丢失；取消不执行。确认后再次验证原应用的 PID、launchDate 与身份，再调用 `forceTerminate()`，只处理该实例，不扩展到所有 Helper，不因普通退出失败自动升级强退，不自动重试，也不增加权限。
 
 辅助功能权限沿用既有引导。先实际尝试建立事件过滤，仅当启动失败时提供输入监控状态与用户明确点击的申请按钮，不把预检结果视为过滤已启动；设置显示实际运行或失败状态。正常退出暂停接收新点击并排空已捕获的按下／松开配对，取消退出后恢复监听。这与鼠标重置的应用名单及恢复记录无关。
 

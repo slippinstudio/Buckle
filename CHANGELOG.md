@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Improved
+- Replaced the automatic update check toggle with a frequency dropdown (Auto-Update, On Launch, Daily, Weekly, Monthly, Never), keeping new users opted out (Never) by default and migrating legacy `SUEnableAutomaticChecks = true` preferences to Daily.
+- Replaced the mouse reset wait stepper with a preset seconds dropdown (0, 1, 2, 3, 5, 10, 15, 30, 60 s) while preserving any existing custom integer value.
+- Removed the duplicate Dock middle-click switch from General settings (it stays in the menu bar, opening Settings → Permissions when required access is missing).
+- Refined Settings card layout with inline secondary subtitles, consistent padding and semantic colors for in-card notices, vertical action layout for narrow windows, and `.mini` switches.
+
+### Fixed
+- Kept the Launch at Login switch interactive when macOS reports `.notFound` (no BTM record yet after a fresh install, reinstall, or ad-hoc rebuild) so users can register instead of seeing an unavailable error.
+
 ## [0.4.2] - 2026-12-27
 
 ### Changed
