@@ -61,8 +61,6 @@ jobs:
           persist-credentials: false
       - name: Test and check source
         run: bash Scripts/check.sh
-      - name: Test native SwiftPM resource layout
-        run: swift test --build-system native --filter PermissionGuidance
       - name: Build Universal 2 Debug app
         run: |
           xcodebuild build -project Buckle.xcodeproj -scheme Buckle \

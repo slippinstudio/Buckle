@@ -2,16 +2,32 @@
 set -euo pipefail
 distribution=false
 updater_key=AppUpdaterEnabled
-if [[ ${1:-} == --distribution ]]; then
-    distribution=true
-    shift
-fi
-if [[ ${1:-} == --legacy-updater-key ]]; then
-    updater_key=BuckleUpdaterEnabled
-    shift
-fi
+legacy_permission_notices=false
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --distribution)
+            distribution=true
+            shift
+            ;;
+        --legacy-updater-key)
+            updater_key=BuckleUpdaterEnabled
+            shift
+            ;;
+        --legacy-permission-notices)
+            legacy_permission_notices=true
+            shift
+            ;;
+        -*)
+            echo 'Usage: Scripts/verify-bundle.sh [--distribution] [--legacy-updater-key] [--legacy-permission-notices] <Buckle.app>' >&2
+            exit 64
+            ;;
+        *)
+            break
+            ;;
+    esac
+done
 if [[ $# -ne 1 ]]; then
-    echo 'Usage: Scripts/verify-bundle.sh [--distribution] [--legacy-updater-key] <Buckle.app>' >&2
+    echo 'Usage: Scripts/verify-bundle.sh [--distribution] [--legacy-updater-key] [--legacy-permission-notices] <Buckle.app>' >&2
     exit 64
 fi
 app_path="$1"
@@ -20,7 +36,7 @@ test -x "$app_path/Contents/MacOS/Buckle"
 test -x "$extension_path/Contents/MacOS/BuckleFinder"
 codesign --verify --deep --strict "$app_path"
 codesign --verify --strict "$extension_path"
-python3 - "$app_path" "$distribution" "$updater_key" <<'PY'
+python3 - "$app_path" "$distribution" "$updater_key" "$legacy_permission_notices" <<'PY'
 import plistlib
 import re
 from pathlib import Path
@@ -65,12 +81,21 @@ assert architectures[0] == architectures[1], 'App and extension architectures di
 if sys.argv[2] == 'true':
     assert {'arm64', 'x86_64'} <= architectures[0], 'Distribution requires a Universal 2 app and Finder extension'
 framework = app / 'Contents/Frameworks/Sparkle.framework'
-permission_resources = app / 'Contents/Resources/PermissionFlow_PermissionFlow.bundle'
-assert permission_resources.is_dir(), 'PermissionFlow resources are missing'
-for language in ('en', 'zh-Hans', 'zh-Hant', 'ja', 'ko', 'de', 'fr', 'es'):
-    assert (permission_resources / 'Contents/Resources' / (language + '.lproj') / 'Localizable.strings').is_file(), (
-        f'Missing PermissionFlow localization: {language}')
-assert (app / 'Contents/Resources/ThirdPartyNotices.txt').is_file(), 'Third-party license notice is missing'
+notices = ['ThirdPartyNotices.txt']
+if sys.argv[4] == 'true':
+    permission_resources = app / 'Contents/Resources/PermissionFlow_PermissionFlow.bundle'
+    assert permission_resources.is_dir(), 'PermissionFlow resources are missing'
+    for language in ('en', 'zh-Hans', 'zh-Hant', 'ja', 'ko', 'de', 'fr', 'es'):
+        assert (permission_resources / 'Contents/Resources' / (language + '.lproj') / 'Localizable.strings').is_file(), (
+            f'Missing PermissionFlow localization: {language}')
+else:
+    notices.extend((
+        'GrantKit-LICENSE.txt',
+        'GrantKit-NOTICE.txt',
+        'OnboardKit-LICENSE.txt',
+    ))
+for notice in notices:
+    assert (app / 'Contents/Resources' / notice).is_file(), f'Missing license/notice resource: {notice}'
 assert framework.is_dir(), 'Sparkle framework is missing'
 sparkle_binary = framework / 'Versions/B/Sparkle'
 assert architectures[0] <= set(subprocess.check_output(['lipo', '-archs', str(sparkle_binary)], text=True).split())

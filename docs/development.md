@@ -104,9 +104,9 @@ Chromium 浏览器只传语言开关，不传 `-AppleLanguages` 和独立的语�
 
 命令完成日志记录可执行文件名、退出状态和耗时，不记录参数、路径或凭据。Instruments 的 Points of Interest 可按子系统 `studio.slippindylan.Buckle` 查看 `Launch Setup`（启动回调中的初始化）、`Menu Build` 和 `Browser Discovery` 区间。它们用于定位后续性能测量，不代表已经完成冷启动、空闲 CPU／内存和 Finder 交互延迟的实机基线。
 
-PermissionFlow 固定版本的查找器在 native SwiftPM 测试中漏查测试 bundle 的父目录。适配层在创建上游控制器前登记对应资源 bundle，利用 Apple 文档规定的 `Bundle.allBundles` 动态资源登记行为补全查找，仍使用上游翻译与引导，不复制翻译、不修改依赖缓存。CI 同时验证默认和 native 测试布局；升级依赖时只有在确认上游覆盖该布局且两条路径都通过后，才移除适配。
+权限引导与首次使用引导通过本地 `BucklePermissionSupport` 静态库接入锁定的 `GrantKit` 与 `OnboardKit`（源码依赖，无需额外的资源 bundle 查找适配）。`PermissionGuidance` 注入无提示的辅助功能状态探测（macOS 27.3+ 查询全局所有应用目标）、Finder 扩展状态探测以及容忍 `System Events` 空闲退出（`procNotFound` / `-600`）的自动化状态探测。CI 通过 `bash Scripts/check.sh` 统一执行单元测试、独立检查，并构建和校验 Universal 2 Debug 应用包。
 
-依据：[Bundle 动态资源登记](https://developer.apple.com/documentation/foundation/bundle/allbundles)、[Apple posix_spawn](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/posix_spawn.2.html)、[Apple Shell Scripts 的管理员授权](https://developer.apple.com/library/archive/technotes/tn2065/_index.html)、[共享完成回调](https://developer.apple.com/documentation/appkit/nssharingservicedelegate/sharingservice(_:didshareitems:))、[AX 属性查询](https://developer.apple.com/documentation/applicationservices/1462085-axuielementcopyattributevalue)、[AX 对象消息期限](https://developer.apple.com/documentation/applicationservices/1459345-axuielementsetmessagingtimeout)。系统资源的文件布局和键属于已存在的私有内存窗口集成，不是 Apple 的跨版本兼容承诺。
+依据：[Apple posix_spawn](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/posix_spawn.2.html)、[Apple Shell Scripts 的管理员授权](https://developer.apple.com/library/archive/technotes/tn2065/_index.html)、[共享完成回调](https://developer.apple.com/documentation/appkit/nssharingservicedelegate/sharingservice(_:didshareitems:))、[AX 属性查询](https://developer.apple.com/documentation/applicationservices/1462085-axuielementcopyattributevalue)、[AX 对象消息期限](https://developer.apple.com/documentation/applicationservices/1459345-axuielementsetmessagingtimeout)。系统资源的文件布局和键属于已存在的私有内存窗口集成，不是 Apple 的跨版本兼容承诺。
 
 ## 本机数据与权限
 
@@ -145,7 +145,7 @@ GitHub 仓库 `slippinstudio/Buckle` 已配置 Secret `SPARKLE_ED_PRIVATE_KEY`�
 - Finder 开关：`~/Library/Application Support/Buckle/Finder/menus.json`，目录权限 700、文件权限 600，原子保存；扩展每次右键重新读取。主应用负责写入，沙盒扩展仅有该目录的 home-relative read-only 临时例外，不使用 App Groups、Team 或 provisioning。真实用户目录通过 `getpwuid_r` 读取，避免 Foundation 将路径重定向到扩展容器。配置文件缺失时五项右键菜单功能默认全部关闭；已有配置保留。配置损坏时明确报错，确认恢复默认前先备份原文件，恢复后五项功能全部关闭。
 - 菜单栏菜单底部显示扩展缺失、未注册、未启用或操作失败的状态提示，启用后隐藏；访达扩展的状态与必要处理入口统一位于「设置 → 权限」的访达右键菜单行；已启用时显示绿色文字和勾选标识，异常时才显示对应处理操作。配置解码失败有独立状态和确认后恢复默认配置的入口，恢复前在同目录创建 `menus-backup-<UUID>.json`；备份失败则不覆盖原文件。已运行时重新打开 App 显示设置窗口，Finder 的错误说明直接指向菜单栏设置入口。通过系统公开接口打开扩展管理界面，通过 `pluginkit` 注册和请求启用，随后读取实际状态，不把命令执行成功等同于系统已启用。菜单打开及应用激活时刷新状态。单独关闭 AirDrop 入口不会禁用整个扩展，便于以后增加其他入口。
 - 内存：仅通过菜单中的手动入口调用 SystemMemoryPanel，列表与强制退出完全交给系统 LowMemoryPanel。Buckle 不采样内存、不监听内存压力、不自动打开窗口。状态栏点击打开原生 NSMenu。修改 loginwindow 的 DebugShowLowMemoryPanel 前，先原子保存原值到 `~/Library/Application Support/Buckle/MemoryPanel/pending.plist`；记录保留值是否原本不存在。发送系统快捷键后，通过公开 AX API 检查 loginwindow 中包含目标内存警告文本的窗口；不把普通 ForceQuitPanel、Apple Event 成功或固定等待视为已打开。警告文本从系统自身的 LowMemoryPanel 资源读取，支持当前 `.loctable` 和旧版分语言 `.strings` 布局，避免 Buckle 的语言覆盖影响识别；资源或键变化时明确报错。已存在目标窗口时不重复触发快捷键。以 10 秒为窗口确认期限，每次读取应用、窗口或子元素前，分别将 AX 消息限制为 0.25 秒与剩余时间中的较小值；每轮遍历最多 1 秒且不越过整体期限，查询前后检查取消与截止时间，迟到的结果不算成功；无论确认成功、超时、取消或出错都恢复原值，成功恢复才删除记录。启动和正常退出也检查恢复记录，调用中正常退出会等待恢复。进程被强杀或崩溃后，无法保证立即恢复，下次启动才会继续恢复。记录不可读时拒绝覆盖，不猜测原设置。
-- 调用系统窗口需要辅助功能与控制 System Events 的自动化授权。辅助功能由「设置 → 权限」中的 PermissionFlow 引导用户到系统设置手动授权，不调用系统信任弹窗。自动化授权仅在用户点击权限页的自动化按钮或手动打开系统内存窗口时请求。先确保 System Events 运行，再在后台线程调用 AEDeterminePermissionToAutomateTarget 检查权限。使用 System Events 字典中的 `prcs/kcod` Apple Event 发送相同的 Command–Option–Escape，并设置 `kAEDoNotPromptForUserConsent` 和 10 秒发送超时；检查传输错误及目标回复中的错误。该调试路径属于私有系统行为，不能以源码类型检查或模拟测试代替各支持版本的实测。
+- 调用系统窗口需要辅助功能与控制 System Events 的自动化授权。启动与后台复查静默检测辅助功能信任状态（不弹提示）；当用户显式点击「设置 → 权限」或首次引导中的辅助功能授权按钮时，由 `GrantKit` 按 `.directSettings` 流程触发系统访问请求（便于在 macOS 27.3+ 的“最近请求”中列出 Buckle），同时打开系统设置并跟随展示伴随引导面板。自动化授权仅在用户点击权限页的自动化按钮或手动打开系统内存窗口时请求。先确保 System Events 运行，再在后台线程调用 AEDeterminePermissionToAutomateTarget 检查权限。使用 System Events 字典中的 `prcs/kcod` Apple Event 发送相同的 Command–Option–Escape，并设置 `kAEDoNotPromptForUserConsent` 和 10 秒发送超时；检查传输错误及目标回复中的错误。该调试路径属于私有系统行为，不能以源码类型检查或模拟测试代替各支持版本的实测。
 
 ### Dock 中键退出
 
@@ -177,7 +177,7 @@ AirDrop 将调用系统分享服务与分享会话分开：`perform(withItems:)`
 
 ### 更新后的权限复查
 
-ad-hoc 签名的指定要求绑定具体构建，不能保证跨版本保留 TCC 授权。启动、打开权限页和应用重新激活时静默复查辅助功能、自动化权限及访达扩展状态，复查失败单独报告，不覆盖内存设置恢复错误。「设置 → 权限」以辅助功能、System Events 自动化、访达自动化、访达右键菜单四行卡片显示状态及必要操作；已授权或已启用时显示绿色文字和勾选标识，不另设手动检查权限按钮。辅助功能按钮复用 PermissionFlow 的飞入动画、应用拖拽卡片和系统设置窗口跟随，卡片对应当前 Buckle.app；不弹系统信任提示。自动化不属于 PermissionFlow 的引导面板；System Events 与 Finder 使用相同的 `AEDeterminePermissionToAutomateTarget` 查询，分别保存和显示授权状态，只在对应授权按钮点击后请求该目标的授权；仍未获授权时才跳转到系统自动化设置。更新后若原授权失效，可在系统设置移除旧辅助功能条目、添加当前版本，并按所用功能允许控制 System Events、Finder；返回权限页后自动刷新两个目标的状态。静默检查遇到 System Events 已退出时，将其自动化状态显示为待检查，权限页仍可发起授权。显式授权、打开系统内存窗口或执行 Finder 移动时，按需启动 System Events。Finder 移动发起的是无提示查询；若 System Events 恰在检查之间退出，重新启动后只重查一次。
+ad-hoc 签名的指定要求绑定具体构建，不能保证跨版本保留 TCC 授权。启动、打开权限页和应用重新激活时静默复查辅助功能、自动化权限及访达扩展状态，复查失败单独报告，不覆盖内存设置恢复错误。「设置 → 权限」以辅助功能、System Events 自动化、访达自动化、访达右键菜单四行卡片显示状态及必要操作；已授权或已启用时显示绿色文字和勾选标识，不另设手动检查权限按钮。辅助功能按钮通过 `GrantKit` 按 `.directSettings` 流程引导：显式点击时先发起系统访问请求（以在 macOS 27.3+ 入列“最近请求”），再打开并跟随系统设置窗口展示引导卡片，卡片对应当前 Buckle.app；静默复查与引导期间轮询均通过无提示探测检查全局辅助功能信任状态。System Events 与 Finder 自动化使用相同的 `AEDeterminePermissionToAutomateTarget` 查询，分别保存和显示授权状态，只在对应授权按钮点击后请求该目标的授权；仍未获授权时才通过 `GrantKit` 打开系统自动化设置并展示伴随引导（`System Events` 轮询容忍空闲退出 `-600`，避免中止轮询）。更新后若原授权失效，可在系统设置移除旧辅助功能条目、添加当前版本，并按所用功能允许控制 System Events、Finder；返回权限页后自动刷新两个目标的状态。静默检查遇到 System Events 已退出时，将其自动化状态显示为待检查，权限页仍可发起授权。显式授权、打开系统内存窗口或执行 Finder 移动时，按需启动 System Events。Finder 移动发起的是无提示查询；若 System Events 恰在检查之间退出，重新启动后只重查一次。
 
 设置页的手动自动化授权进行中，内存窗口菜单入口禁用，主应用入口和执行层复用同一个准入判断；授权成功或失败后重新开放入口。后台权限检查与打开窗口是独立的操作，两者都参与退出协调。手动打开先登记请求，等待已有检查任务完成（包括状态写回），再继续授权及打开窗口；重复打开不会并行执行。等待时如果收到退出请求，则放弃打开窗口，在检查结束后完成退出。
 
@@ -333,7 +333,7 @@ Finder 通过后台 XPC 队列调用菜单的 Objective-C action，不能要求�
 
 ### 移动错误提示与权限入口
 
-移动前不再询问是否移动。缺少辅助功能、Finder 自动化或 System Events 自动化时，提示框提供左侧「取消」、右侧「去授权」，取消不请求授权；确认后直接调用设置页的既有授权入口。辅助功能复用 PermissionFlow 的飞入动画和拖拽卡片；引导期间静默检查当前进程的辅助功能授权，确认已授权后关闭引导并停止检查，返回 Buckle、系统设置进程退出、切换授权流程或退出 Buckle 时也结束引导；拖拽结束不视为授权成功。自动化仍先请求对应目标的系统授权，未获授权时打开系统自动化设置，不新增动画或授权框架，也不自动重试移动。
+移动前不再询问是否移动。缺少辅助功能、Finder 自动化或 System Events 自动化时，提示框提供左侧「取消」、右侧「去授权」，取消不请求授权；确认后直接调用设置页的既有授权入口。辅助功能通过 `GrantKit` 的 `.directSettings` 伴随引导面板发起访问请求并跟随系统设置窗口；引导期间静默轮询当前进程的全局辅助功能信任状态，确认已授权后关闭引导并停止检查，所属窗口关闭／挂起、系统设置进程退出、切换授权流程或退出 Buckle 时也结束引导；拖拽或打开设置本身不视为授权成功。自动化仍先请求对应目标的系统授权，未获授权时通过 `GrantKit` 打开系统自动化设置并展示伴随引导，不自动重试移动。
 
 其他移动前检查或派发错误统一使用 AppKit 原生警告三角形（`NSAlert.Style.critical`）；目标文件夹或目录读取问题配系统文件夹图标，剪贴板、快捷键、功能开关、无效请求及脚本执行问题配 Buckle 应用图标，错误原因和下一步操作分为标题与说明，八种语言同步。派发状态不明和超时明确提醒用户先检查源、目标和 Finder 进度，不能宣称文件未移动。Finder 自己管理的冲突框保持原样。
 

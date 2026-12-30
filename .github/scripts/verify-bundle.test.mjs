@@ -49,12 +49,16 @@ for bundle, info in ((app, host), (extension, ext)):
     (bundle / 'Contents/Info.plist').write_bytes(plistlib.dumps(info))
 resources = app / 'Contents/Resources'
 resources.mkdir()
-for name in ('Buckle.icns', 'Assets.car', 'MenuBarIconTemplate.tiff', 'ThirdPartyNotices.txt'):
+for name in (
+    'Buckle.icns',
+    'Assets.car',
+    'MenuBarIconTemplate.tiff',
+    'ThirdPartyNotices.txt',
+    'GrantKit-LICENSE.txt',
+    'GrantKit-NOTICE.txt',
+    'OnboardKit-LICENSE.txt',
+):
     (resources / name).touch()
-for language in ('en', 'zh-Hans', 'zh-Hant', 'ja', 'ko', 'de', 'fr', 'es'):
-    strings = resources / 'PermissionFlow_PermissionFlow.bundle/Contents/Resources' / (language + '.lproj') / 'Localizable.strings'
-    strings.parent.mkdir(parents=True)
-    strings.touch()
 framework = app / 'Contents/Frameworks/Sparkle.framework/Versions/B'
 (framework / 'Resources').mkdir(parents=True)
 (framework / 'Resources/Info.plist').write_bytes(plistlib.dumps({'CFBundleShortVersionString': '2.10.0'}))
@@ -65,8 +69,20 @@ for component in ('Sparkle', 'Autoupdate', 'Updater.app', 'XPCServices/Installer
 `, app]);
   return {
     app,
-    run: ({ distribution = false, legacy = false, archs = 'arm64 x86_64', extensionArchs = archs } = {}) => spawnSync('bash',
-      ['Scripts/verify-bundle.sh', ...(distribution ? ['--distribution'] : []), ...(legacy ? ['--legacy-updater-key'] : []), app],
+    run: ({
+      distribution = false,
+      legacy = false,
+      legacyPermissionNotices = false,
+      archs = 'arm64 x86_64',
+      extensionArchs = archs,
+    } = {}) => spawnSync('bash',
+      [
+        'Scripts/verify-bundle.sh',
+        ...(distribution ? ['--distribution'] : []),
+        ...(legacy ? ['--legacy-updater-key'] : []),
+        ...(legacyPermissionNotices ? ['--legacy-permission-notices'] : []),
+        app,
+      ],
       { encoding: 'utf8', env: { ...process.env, PATH: bin + delimiter + process.env.PATH,
         TEST_ARCHS: archs, TEST_EXTENSION_ARCHS: extensionArchs } }),
   };
@@ -129,4 +145,56 @@ path.write_bytes(plistlib.dumps(info))
 `, app]);
   assert.notEqual(run().status, 0);
   assert.equal(run({ legacy: true }).status, 0);
+});
+
+test('missing third-party license or notice resources fail bundle verification', async (t) => {
+  for (const name of [
+    'ThirdPartyNotices.txt',
+    'GrantKit-LICENSE.txt',
+    'GrantKit-NOTICE.txt',
+    'OnboardKit-LICENSE.txt',
+  ]) {
+    const { app, run } = await fixture(t);
+    await rm(join(app, 'Contents/Resources', name));
+    const result = run();
+    assert.notEqual(result.status, 0, `expected failure when ${name} is missing`);
+    assert.match(result.stderr, new RegExp(name.replace('.', '\\.')));
+  }
+});
+
+test('historical bundles without GrantKit and OnboardKit notices require explicit legacy validation', async (t) => {
+  const { app, run } = await fixture(t);
+  for (const name of ['GrantKit-LICENSE.txt', 'GrantKit-NOTICE.txt', 'OnboardKit-LICENSE.txt']) {
+    await rm(join(app, 'Contents/Resources', name));
+  }
+  const defaultResult = run({ distribution: true });
+  assert.notEqual(defaultResult.status, 0);
+  assert.match(defaultResult.stderr, /GrantKit-LICENSE\.txt/);
+
+  const missingPermissionFlowBundle = run({ distribution: true, legacyPermissionNotices: true });
+  assert.notEqual(missingPermissionFlowBundle.status, 0);
+  assert.match(missingPermissionFlowBundle.stderr, /PermissionFlow resources are missing/);
+
+  const languages = ['en', 'zh-Hans', 'zh-Hant', 'ja', 'ko', 'de', 'fr', 'es'];
+  const permissionFlowResources = join(app, 'Contents/Resources/PermissionFlow_PermissionFlow.bundle/Contents/Resources');
+  for (const language of languages) {
+    const lproj = join(permissionFlowResources, `${language}.lproj`);
+    await mkdir(lproj, { recursive: true });
+    await writeFile(join(lproj, 'Localizable.strings'), '');
+  }
+
+  assert.equal(run({ legacyPermissionNotices: true }).status, 0);
+  assert.equal(run({ distribution: true, legacyPermissionNotices: true }).status, 0);
+
+  const esStrings = join(permissionFlowResources, 'es.lproj/Localizable.strings');
+  await rm(esStrings);
+  const missingLocalization = run({ distribution: true, legacyPermissionNotices: true });
+  assert.notEqual(missingLocalization.status, 0);
+  assert.match(missingLocalization.stderr, /Missing PermissionFlow localization: es/);
+  await writeFile(esStrings, '');
+
+  await rm(join(app, 'Contents/Resources/ThirdPartyNotices.txt'));
+  const missingCoreNotice = run({ distribution: true, legacyPermissionNotices: true });
+  assert.notEqual(missingCoreNotice.status, 0);
+  assert.match(missingCoreNotice.stderr, /ThirdPartyNotices\.txt/);
 });

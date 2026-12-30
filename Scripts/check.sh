@@ -26,12 +26,12 @@ xcrun swiftc -parse-as-library -swift-version 6 -target "$(uname -m)-apple-macos
     -o build/Checks/browser-launcher
 build/Checks/browser-launcher
 xcrun swiftc -parse-as-library -swift-version 6 -target "$(uname -m)-apple-macos15.0" \
-    App/CommandRunner.swift App/MouseResetController.swift App/Core/MouseResetConfiguration.swift App/Core/ApplicationLifecycle.swift App/Localization.swift \
+    App/CommandRunner.swift App/MouseResetController.swift App/Core/MouseResetConfiguration.swift App/Core/ApplicationLifecycle.swift App/Core/AccessibilityTrust.swift App/Localization.swift \
     App/AutomationPermission.swift App/SystemMemoryPanel.swift App/ApplicationRecovery.swift Tests/MouseResetCheck.swift \
     -o build/Checks/mouse-reset
 build/Checks/mouse-reset
 xcrun swiftc -parse-as-library -swift-version 6 -target "$(uname -m)-apple-macos15.0" \
-    App/AutomationPermission.swift App/SystemMemoryPanel.swift App/Core/ApplicationLifecycle.swift App/Localization.swift Tests/SystemMemoryPanelCheck.swift \
+    App/AutomationPermission.swift App/SystemMemoryPanel.swift App/Core/ApplicationLifecycle.swift App/Core/AccessibilityTrust.swift App/Localization.swift Tests/SystemMemoryPanelCheck.swift \
     -o build/Checks/system-memory-panel
 build/Checks/system-memory-panel
 xcrun swiftc -parse-as-library -swift-version 6 -target "$(uname -m)-apple-macos15.0" \
@@ -39,10 +39,10 @@ xcrun swiftc -parse-as-library -swift-version 6 -target "$(uname -m)-apple-macos
 build/Checks/airdrop
 xcrun swiftc -parse-as-library -swift-version 6 -target "$(uname -m)-apple-macos15.0" \
     App/AutomationPermission.swift App/CommandRunner.swift App/FinderActionService.swift App/NewTextFileService.swift App/FinderMoveService.swift App/AirDropService.swift App/Core/FinderIntegration.swift App/Core/FinderNewTextFile.swift \
-    App/Core/ApplicationLifecycle.swift App/Localization.swift Tests/FinderActionCheck.swift -o build/Checks/finder-action
+    App/Core/ApplicationLifecycle.swift App/Core/AccessibilityTrust.swift App/Localization.swift Tests/FinderActionCheck.swift -o build/Checks/finder-action
 build/Checks/finder-action
 xcrun swiftc -parse-as-library -swift-version 6 -target "$(uname -m)-apple-macos15.0" \
-    App/AutomationPermission.swift App/CommandRunner.swift App/FinderMoveService.swift App/Core/FinderIntegration.swift App/Localization.swift Tests/FinderMoveCheck.swift -o build/Checks/finder-move
+    App/AutomationPermission.swift App/CommandRunner.swift App/FinderMoveService.swift App/Core/FinderIntegration.swift App/Core/AccessibilityTrust.swift App/Localization.swift Tests/FinderMoveCheck.swift -o build/Checks/finder-move
 build/Checks/finder-move
 xcrun swiftc -parse-as-library -swift-version 6 -application-extension -target "$(uname -m)-apple-macos15.0" \
     FinderExtension/FinderSync.swift App/FinderMenuIcon.swift App/Core/FinderIntegration.swift App/Core/FinderNewTextFile.swift App/Localization.swift Tests/FinderPathCopyCheck.swift -o build/Checks/finder-copy-path
@@ -76,7 +76,7 @@ xcrun swiftc -parse-as-library -swift-version 6 -target "$(uname -m)-apple-macos
     Tests/NewTextFileCheck.swift -o build/Checks/new-text-file
 build/Checks/new-text-file
 xcrun swiftc -parse-as-library -swift-version 6 -target "$(uname -m)-apple-macos15.0" \
-    App/Core/DockClick.swift App/Core/ApplicationLifecycle.swift App/DockMiddleClickController.swift App/Localization.swift \
+    App/Core/DockClick.swift App/Core/ApplicationLifecycle.swift App/Core/AccessibilityTrust.swift App/DockMiddleClickController.swift App/Localization.swift \
     Tests/DockMiddleClickCheck.swift -o build/Checks/dock-middle-click
 build/Checks/dock-middle-click
 xcrun swift-format lint --strict --recursive App FinderExtension Support Tests Package.swift

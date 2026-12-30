@@ -2,9 +2,13 @@
 
 ## [Unreleased]
 
+### Improved
+- Adopted GrantKit and OnboardKit for permission guidance and first-run onboarding, including macOS 27.3+ Accessibility support.
+
 ### Fixed
 - Removed the Input Monitoring prompt for Dock middle-click quitting. The feature reports an unavailable status if the event filter cannot start.
 - Kept System Events closed during silent permission checks and handled an idle exit when checking automation for Finder moves.
+- Prevented unrequested Automation permissions from showing as denied errors in onboarding, prevented Finder extension refresh flashes, tolerated idle System Events exits during automation guidance polling, and prevented stale async permission callbacks from opening guidance after the host window closes.
 - Added protected-folder usage descriptions for AirDrop and New Text File.
 
 ### Security

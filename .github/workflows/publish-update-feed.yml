@@ -86,8 +86,20 @@ jobs:
           PY
           )
           legacy=()
-          if test "$updater_key" = BuckleUpdaterEnabled; then legacy=(--legacy-updater-key); fi
-          bash Scripts/verify-bundle.sh --distribution "${legacy[@]}" "$app"
+          if test "$updater_key" = BuckleUpdaterEnabled; then legacy+=(--legacy-updater-key); fi
+          if python3 - <<'PY'
+          from pathlib import Path
+          import re
+          package_manifest = Path('build/published-source/Package.swift').read_text(encoding='utf-8')
+          uses_kit_notices = bool(
+              re.search(r'"(?:GrantKit|OnboardKit)"|/(?:GrantKit|OnboardKit)\.git', package_manifest)
+          )
+          raise SystemExit(1 if uses_kit_notices else 0)
+          PY
+          then
+            legacy+=(--legacy-permission-notices)
+          fi
+          bash Scripts/verify-bundle.sh --distribution ${legacy[@]+"${legacy[@]}"} "$app"
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")" = "$VERSION"
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Contents/Info.plist")" = "$BUILD"
           python3 - "$app/Contents/Info.plist" "$updater_key" <<'PY'
