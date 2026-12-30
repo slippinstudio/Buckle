@@ -129,7 +129,7 @@
 "permissions.required.title" = "Autorisation nécessaire pour déplacer les fichiers";
 "permissions.authorize" = "Autoriser";
 "finder.move.disabled.help" = "Activez Déplacer les éléments ici dans le menu de Buckle de la barre des menus, puis rouvrez le menu contextuel du Finder.";
-"finder.move.authorization.failed" = "Déplacer les éléments ici est indisponible : %@. Les autres actions du Finder restent disponibles et vous pouvez désactiver Déplacer les éléments ici.";
+"finder.action.authorization.failed" = "AirDrop, Ouvrir dans Terminal et Déplacer les éléments ici sont indisponibles : %@";
 "finder.move.destination.unavailable.title" = "Impossible d’accéder au dossier cible";
 "finder.move.destination.unavailable.help" = "Vérifiez que le dossier cible existe toujours, que son disque est connecté et que vous y avez accès. Rouvrez ensuite le menu contextuel et réessayez.";
 "onboarding.title" = "Bienvenue dans Buckle";
@@ -162,7 +162,6 @@
 "dock.middleClick.title" = "Quitter les apps avec le clic du milieu";
 "dock.status.disabled" = "Désactivé";
 "dock.status.accessibility" = "L’autorisation d’accessibilité est requise.";
-"dock.status.input.monitoring" = "L’autorisation de surveillance de l’entrée est requise pour démarrer le filtre.";
 "dock.status.unavailable" = "Le filtre de souris n’a pas pu démarrer. Vérifiez les autorisations, puis désactivez et réactivez la fonction.";
 "dock.status.running" = "Filtre de souris actif";
 "dock.status.suspended" = "En pause pendant la fermeture de Buckle";

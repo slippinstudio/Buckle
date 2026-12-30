@@ -6,22 +6,27 @@ import Observation
 protocol SystemMemoryPanelOperations {
     func debugValue() -> CFPropertyList?
     func setDebugValue(_ value: CFPropertyList?) throws
-    func permissions(requestPermission: Bool) async throws -> MemoryPanelPermissions
+    func permissions(_ check: MemoryPanelPermissionCheck) async throws -> MemoryPanelPermissions
     func trigger() async throws
+}
+
+enum MemoryPanelPermissionCheck: Equatable {
+    case background
+    case userAction(requestPermission: Bool)
 }
 
 struct MemoryPanelPermissions {
     let accessibilityGranted: Bool
-    let automationGranted: Bool
+    let automationGranted: Bool?
 
     var issue: MemoryPanelPermissionIssue? {
         if !accessibilityGranted { return .accessibility }
-        return automationGranted ? nil : .automation
+        return automationGranted == false ? .automation : nil
     }
 }
 
 enum MemoryPanelPermissionStatus {
-    case unchecked, granted
+    case unchecked, automationUnchecked, granted
     case required(MemoryPanelPermissionIssue)
     case failed(String)
 }
@@ -126,7 +131,7 @@ final class SystemMemoryPanel {
                 lifecycle.end(.memoryPermissions)
             }
             do {
-                let permissions = try await operations.permissions(requestPermission: false)
+                let permissions = try await operations.permissions(.background)
                 recordPermissions(permissions)
             } catch {
                 permissionStatus = .failed(error.localizedDescription)
@@ -142,7 +147,7 @@ final class SystemMemoryPanel {
         guard !isOpening, lifecycle.begin(.memoryPermissions) else { throw CocoaError(.userCancelled) }
         defer { lifecycle.end(.memoryPermissions) }
         do {
-            let permissions = try await operations.permissions(requestPermission: true)
+            let permissions = try await operations.permissions(.userAction(requestPermission: true))
             guard !lifecycle.terminationRequested else { throw CocoaError(.userCancelled) }
             recordPermissions(permissions)
         } catch {
@@ -154,7 +159,9 @@ final class SystemMemoryPanel {
     }
 
     private func recordPermissions(_ permissions: MemoryPanelPermissions) {
-        permissionStatus = permissions.issue.map { .required($0) } ?? .granted
+        permissionStatus =
+            permissions.issue.map { .required($0) }
+            ?? (permissions.automationGranted == nil ? .automationUnchecked : .granted)
         automationGranted = permissions.automationGranted
     }
 
@@ -169,7 +176,7 @@ final class SystemMemoryPanel {
         permissionStatus = .unchecked
         let permissions: MemoryPanelPermissions
         do {
-            permissions = try await operations.permissions(requestPermission: requestPermission)
+            permissions = try await operations.permissions(.userAction(requestPermission: requestPermission))
         } catch {
             guard !lifecycle.terminationRequested else { return false }
             throw error
@@ -177,7 +184,7 @@ final class SystemMemoryPanel {
         // Authorization can outlive a quit request; no new work may start after it returns.
         guard !lifecycle.terminationRequested else { return false }
         recordPermissions(permissions)
-        guard permissions.issue == nil else { return false }
+        guard permissions.accessibilityGranted, permissions.automationGranted == true else { return false }
         try recovery.save(original: operations.debugValue())
         var triggerError: Error?
         do {
@@ -222,24 +229,18 @@ private final class NativeMemoryPanelOperations: SystemMemoryPanelOperations {
         }
     }
 
-    func permissions(requestPermission: Bool) async throws -> MemoryPanelPermissions {
+    func permissions(_ check: MemoryPanelPermissionCheck) async throws -> MemoryPanelPermissions {
         // Accessibility guidance is owned by PermissionFlow, not an additional system trust prompt.
         let accessibility = AXIsProcessTrusted()
-        try await ensureSystemEventsRunning()
-        let automation = try await runner.automationPermissionIssue(requestPermission: requestPermission) == nil
+        let probe = AutomationPermissionProbe.shared
+        let automation: Bool? =
+            switch check {
+            case .background:
+                try await probe.systemEventsGrantedIfRunning()
+            case .userAction(let requestPermission):
+                try await probe.systemEventsGrantedForAction(requestPermission: requestPermission)
+            }
         return MemoryPanelPermissions(accessibilityGranted: accessibility, automationGranted: automation)
-    }
-
-    private func ensureSystemEventsRunning() async throws {
-        // Apple's permission API requires a running target; System Events is a background system app.
-        if NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.systemevents").isEmpty {
-            let configuration = NSWorkspace.OpenConfiguration()
-            configuration.activates = false
-            configuration.hides = true
-            _ = try await NSWorkspace.shared.openApplication(
-                at: URL(fileURLWithPath: "/System/Library/CoreServices/System Events.app"), configuration: configuration
-            )
-        }
     }
 
     func trigger() async throws {
@@ -395,10 +396,6 @@ private actor MemoryPanelTrigger {
                     ? localized("memory.access.required")
                     : localized("memory.not.visible") + " (AXError \(result.rawValue))"
             ])
-    }
-
-    func automationPermissionIssue(requestPermission: Bool) throws -> MemoryPanelPermissionIssue? {
-        try AutomationTarget.systemEvents.permissionGranted(requestPermission: requestPermission) ? nil : .automation
     }
 
     func trigger() throws {

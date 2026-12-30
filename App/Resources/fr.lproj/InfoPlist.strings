@@ -1,1 +1,4 @@
 "NSAppleEventsUsageDescription" = "Buckle contrôle le Finder pour ouvrir le dossier de destination et System Events pour déclencher les déplacements natifs et la fenêtre mémoire système demandés.";
+"NSDesktopFolderUsageDescription" = "Buckle accède au dossier « Bureau » pour partager les fichiers sélectionnés via AirDrop et créer de nouveaux fichiers texte à votre demande.";
+"NSDocumentsFolderUsageDescription" = "Buckle accède au dossier « Documents » pour partager les fichiers sélectionnés via AirDrop et créer de nouveaux fichiers texte à votre demande.";
+"NSDownloadsFolderUsageDescription" = "Buckle accède au dossier « Téléchargements » pour partager les fichiers sélectionnés via AirDrop et créer de nouveaux fichiers texte à votre demande.";

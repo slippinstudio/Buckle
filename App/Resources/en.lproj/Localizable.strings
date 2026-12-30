@@ -129,7 +129,7 @@
 "permissions.required.title" = "Permission Needed to Move Files";
 "permissions.authorize" = "Authorize";
 "finder.move.disabled.help" = "Turn on Move Items Here in Buckle’s menu bar menu, then reopen the Finder context menu.";
-"finder.move.authorization.failed" = "Move Items Here is unavailable: %@. Other Finder actions remain available, and you can turn off Move Items Here.";
+"finder.action.authorization.failed" = "AirDrop, Open in Terminal and Move Items Here are unavailable: %@";
 "finder.move.destination.unavailable.title" = "Cannot Access the Destination Folder";
 "finder.move.destination.unavailable.help" = "Make sure the destination folder still exists, its disk is connected, and you have access. Then reopen the context menu and try again.";
 "onboarding.title" = "Welcome to Buckle";
@@ -162,7 +162,6 @@
 "dock.middleClick.title" = "Middle-click to quit apps";
 "dock.status.disabled" = "Off";
 "dock.status.accessibility" = "Accessibility access is required.";
-"dock.status.input.monitoring" = "Input Monitoring access is required to start the mouse filter.";
 "dock.status.unavailable" = "The mouse filter could not start. Check permissions, then turn this feature off and on to retry.";
 "dock.status.running" = "Mouse filter active";
 "dock.status.suspended" = "Paused while Buckle is quitting";

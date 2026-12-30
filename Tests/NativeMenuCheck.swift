@@ -22,7 +22,7 @@ enum NativeMenuCheck {
         let finder = FinderExtensionController(configurationStore: { store })
         try verifyUpdateStartup(in: directory.appendingPathComponent("update-startup.bundle"))
         try await verifyFinderSaveFailure(in: directory.appendingPathComponent("read-only"))
-        try await verifyMoveKeyIsolation(in: directory.appendingPathComponent("damaged-move-key"))
+        try await verifyActionKeyIsolation(in: directory.appendingPathComponent("damaged-action-key"))
         try await verifyOnboardingFailureRouting(in: directory.appendingPathComponent("onboarding-errors"))
         verifyOnboardingTerminationRecovery()
         verifyLoginItemNotFoundRecovery(finder: FinderExtensionController(configurationStore: { store }))
@@ -218,7 +218,7 @@ enum NativeMenuCheck {
             { preconditionFailure("Cannot restore test directory permissions: \(error)") }
         }
         do {
-            try finder.setEnabled(true, for: .terminal)
+            try finder.setEnabled(true, for: .copyPath)
             preconditionFailure("Saving to a read-only directory must throw")
         } catch CocoaError.fileWriteNoPermission {}
         let saved = try store.load()
@@ -230,40 +230,46 @@ enum NativeMenuCheck {
         precondition(finder.configuration == saved)
     }
 
-    @MainActor private static func verifyMoveKeyIsolation(in directory: URL) async throws {
+    @MainActor private static func verifyActionKeyIsolation(in directory: URL) async throws {
         let store = FinderConfigurationStore(directory: directory)
         try store.save(FinderConfiguration(airDropEnabled: true, copyPathEnabled: true, moveEnabled: true))
         let keyFile = directory.appendingPathComponent("move-request.key")
         try Data().write(to: keyFile)
         let finder = FinderExtensionController(configurationStore: { store })
         await finder.refresh()
-        precondition(finder.configuration != nil, "A damaged move key must not discard menu configuration")
-        precondition(finder.moveAuthorizationError != nil)
-        if case .failed = finder.state { preconditionFailure("A move key failure must not replace extension state") }
+        precondition(finder.configuration != nil, "A damaged action key must not discard menu configuration")
+        precondition(finder.actionAuthorizationError != nil)
+        if case .failed = finder.state { preconditionFailure("An action key failure must not replace extension state") }
         try finder.setEnabled(false, for: .copyPath)
         try finder.setEnabled(false, for: .airDrop)
+        precondition(finder.actionAuthorizationError != nil, "Move still depends on the damaged key")
         try finder.setEnabled(false, for: .move)
         let disabled = try store.load()
         precondition(!disabled.moveEnabled && !disabled.copyPathEnabled && !disabled.airDropEnabled)
-        precondition(finder.moveAuthorizationError == nil)
-        do {
-            try finder.setEnabled(true, for: .move)
-            preconditionFailure("A damaged key must still prevent enabling moves")
-        } catch CocoaError.fileReadCorruptFile {}
-        let afterFailure = try store.load()
-        precondition(afterFailure == disabled && finder.configuration == disabled)
-        try finder.setEnabled(true, for: .terminal)
+        precondition(finder.actionAuthorizationError == nil)
+        for action in [FinderAction.airDrop, .terminal, .move] {
+            do {
+                try finder.setEnabled(true, for: action)
+                preconditionFailure("A damaged key must prevent enabling a signed action")
+            } catch CocoaError.fileReadCorruptFile {}
+            let afterFailure = try store.load()
+            precondition(afterFailure == disabled && finder.configuration == disabled)
+        }
         await finder.restoreConfiguration()
         let restored = try store.load()
-        precondition(!restored.terminalEnabled && !restored.moveEnabled)
-        precondition(finder.configuration != nil, "Restoring menu defaults must not depend on the move key")
-        precondition(finder.moveAuthorizationError == nil)
-        // Missing keys are prepared when moving is enabled; unrelated switches must not create one.
+        precondition(!restored.airDropEnabled && !restored.terminalEnabled && !restored.moveEnabled)
+        precondition(finder.configuration != nil, "Restoring menu defaults must not depend on the action key")
+        precondition(finder.actionAuthorizationError == nil)
+        try FileManager.default.removeItem(at: keyFile)
+        try finder.setEnabled(true, for: .copyPath)
+        precondition(!FileManager.default.fileExists(atPath: keyFile.path))
+        // Previously enabled AirDrop and Terminal installations need a key during refresh.
+        try store.save(FinderConfiguration(airDropEnabled: true, terminalEnabled: true))
+        await finder.refresh()
+        _ = try store.loadActionKey()
         try FileManager.default.removeItem(at: keyFile)
         try finder.setEnabled(true, for: .terminal)
-        precondition(!FileManager.default.fileExists(atPath: keyFile.path))
-        try finder.setEnabled(true, for: .move)
-        _ = try store.loadMoveKey()
+        _ = try store.loadActionKey()
     }
 
     @MainActor private static func verifyOnboardingFailureRouting(in directory: URL) async throws {
@@ -622,7 +628,14 @@ enum NativeMenuCheck {
         while finderAutomation.state == .checking { await Task.yield() }
         precondition(finderAutomation.state == .required)
         precondition(finderAnswer.requests.allSatisfy { !$0 }, "Silent Finder checks requested consent")
-        precondition(operations.requests.allSatisfy { !$0 }, "Automatic checks must not request authorization")
+        precondition(operations.requests.dropFirst(checks).elementsEqual([.background]))
+        operations.automationGranted = nil
+        await panel.refreshPermissions()
+        settings.refresh()
+        let uncheckedAutomation = descendants(of: settings.view).compactMap { $0 as? NSButton }
+            .first { $0.action == NSSelectorFromString("openAutomation:") }
+        precondition(uncheckedAutomation?.isEnabled == true && panel.permissionError == nil)
+        operations.automationGranted = true
         // Finder error prompts must reuse the Settings authorization actions, even on another category.
         finderAnswer.granted = true
         let finderRequests = finderAnswer.requests.count
@@ -635,7 +648,8 @@ enum NativeMenuCheck {
         settings.requestPermission(.automation(.systemEvents), from: NSView())
         while operations.requests.count == automationRequests { await Task.yield() }
         while panel.isCheckingPermissions { await Task.yield() }
-        precondition(operations.requests.last == true)
+        precondition(
+            operations.requests.dropFirst(automationRequests).elementsEqual([.userAction(requestPermission: true)]))
         finderAnswer.granted = false
         await finderAutomation.refresh()
         operations.accessibilityGranted = false
@@ -679,26 +693,10 @@ enum NativeMenuCheck {
             a11yButtons.filter { $0.action == NSSelectorFromString("openAccessibility:") }.count == 1,
             "Permissions card must not duplicate the Accessibility authorize button")
 
-        let inputLifecycle = ApplicationLifecycle()
-        let inputDock = DockMiddleClickController(
-            lifecycle: inputLifecycle, defaults: defaults,
-            accessibilityGranted: { true }, inputMonitoringGranted: { false },
-            createTap: { _, _, _ in nil })
-        inputDock.setEnabled(true)
-        precondition(inputDock.status == .inputMonitoringRequired)
-        let inputSettings = ApplicationSettingsViewController(
-            memoryPanel: SystemMemoryPanel(operations: MenuCheckPanelOperations(), lifecycle: inputLifecycle),
-            finder: finder, updates: ApplicationUpdateController(), lifecycle: inputLifecycle, dock: inputDock)
-        inputSettings.selectCategory(.permissions)
-        let inputLabels = descendants(of: inputSettings.view).compactMap { ($0 as? NSTextField)?.stringValue }
-        precondition(inputLabels.contains("\(dockTitle): \(localized("dock.status.input.monitoring"))"))
-        let inputButtons = descendants(of: inputSettings.view).compactMap { $0 as? NSButton }
-        precondition(inputButtons.contains { $0.action == NSSelectorFromString("openInputMonitoring") })
-
         let unavailableLifecycle = ApplicationLifecycle()
         let unavailableDock = DockMiddleClickController(
             lifecycle: unavailableLifecycle, defaults: defaults,
-            accessibilityGranted: { true }, inputMonitoringGranted: { true },
+            accessibilityGranted: { true },
             createTap: { _, _, _ in nil })
         unavailableDock.setEnabled(true)
         precondition(unavailableDock.status == .unavailable)
@@ -707,12 +705,15 @@ enum NativeMenuCheck {
             finder: finder, updates: ApplicationUpdateController(), lifecycle: unavailableLifecycle,
             dock: unavailableDock)
         unavailableSettings.selectCategory(.permissions)
-        let unavailableLabels = descendants(of: unavailableSettings.view).compactMap { $0 as? NSTextField }
+        let unavailableViews = descendants(of: unavailableSettings.view)
+        let unavailableLabels = unavailableViews.compactMap { $0 as? NSTextField }
         precondition(
             unavailableLabels.contains {
                 $0.stringValue == "\(dockTitle): \(localized("dock.status.unavailable"))"
                     && $0.textColor == .systemRed
             })
+        let unavailableButtons = unavailableViews.compactMap { $0 as? NSButton }
+        precondition(unavailableButtons.count == a11yButtons.count)
     }
 
     @MainActor private static func verifyLoginItemNotFoundRecovery(finder: FinderExtensionController) {
@@ -813,7 +814,8 @@ private struct MenuCheckRestartOperations: MenuBarRestartOperations {
 @MainActor
 private final class MenuCheckPanelOperations: SystemMemoryPanelOperations {
     var accessibilityGranted = true
-    var requests: [Bool] = []
+    var automationGranted: Bool? = true
+    var requests: [MemoryPanelPermissionCheck] = []
     var suspends = false
     var continuation: CheckedContinuation<Void, Never>?
 
@@ -822,10 +824,10 @@ private final class MenuCheckPanelOperations: SystemMemoryPanelOperations {
         preconditionFailure("Settings checks must not change system preferences")
     }
     func trigger() async throws { preconditionFailure("Settings checks must not open system windows") }
-    func permissions(requestPermission: Bool) async throws -> MemoryPanelPermissions {
-        requests.append(requestPermission)
+    func permissions(_ check: MemoryPanelPermissionCheck) async throws -> MemoryPanelPermissions {
+        requests.append(check)
         if suspends { await withCheckedContinuation { continuation = $0 } }
-        return MemoryPanelPermissions(accessibilityGranted: accessibilityGranted, automationGranted: true)
+        return MemoryPanelPermissions(accessibilityGranted: accessibilityGranted, automationGranted: automationGranted)
     }
 }
 

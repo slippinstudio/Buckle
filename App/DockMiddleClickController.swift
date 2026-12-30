@@ -14,12 +14,11 @@ private final class DockClickMailbox: Sendable {
 @MainActor @Observable
 final class DockMiddleClickController {
     enum Status: Equatable {
-        case disabled, accessibilityRequired, inputMonitoringRequired, unavailable, running, suspended, quitRejected
+        case disabled, accessibilityRequired, unavailable, running, suspended, quitRejected
         var title: String {
             switch self {
             case .disabled: localized("dock.status.disabled")
             case .accessibilityRequired: localized("dock.status.accessibility")
-            case .inputMonitoringRequired: localized("dock.status.input.monitoring")
             case .unavailable: localized("dock.status.unavailable")
             case .running: localized("dock.status.running")
             case .suspended: localized("dock.status.suspended")
@@ -37,7 +36,6 @@ final class DockMiddleClickController {
     @ObservationIgnored private let lifecycle: ApplicationLifecycle
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let accessibilityGranted: () -> Bool
-    @ObservationIgnored private let inputMonitoringGranted: () -> Bool
     @ObservationIgnored private let createTap: (CGEventMask, CGEventTapCallBack, UnsafeMutableRawPointer) -> CFMachPort?
     @ObservationIgnored private let mailbox = DockClickMailbox()
     @ObservationIgnored private let worker = DispatchQueue(label: "studio.slippindylan.Buckle.dock-snapshots")
@@ -57,7 +55,6 @@ final class DockMiddleClickController {
     init(
         lifecycle: ApplicationLifecycle, defaults: UserDefaults = .standard,
         accessibilityGranted: @escaping () -> Bool = { AXIsProcessTrusted() },
-        inputMonitoringGranted: @escaping () -> Bool = { CGPreflightListenEventAccess() },
         confirmation: any DockQuitConfirming = DockForceQuitConfirmation(),
         createTap: @escaping (CGEventMask, CGEventTapCallBack, UnsafeMutableRawPointer) -> CFMachPort? = {
             CGEvent.tapCreate(
@@ -68,7 +65,6 @@ final class DockMiddleClickController {
         self.lifecycle = lifecycle
         self.defaults = defaults
         self.accessibilityGranted = accessibilityGranted
-        self.inputMonitoringGranted = inputMonitoringGranted
         self.createTap = createTap
         self.confirmation = confirmation
         isEnabled = defaults.bool(forKey: Self.preferenceKey)
@@ -165,7 +161,8 @@ final class DockMiddleClickController {
             invalidateCandidates()
         }
         if tap == nil, !startTap() {
-            status = inputMonitoringGranted() ? .unavailable : .inputMonitoringRequired
+            // An active tap needs Accessibility to consume events.
+            status = .unavailable
             return
         }
         if status != .quitRejected { status = .running }

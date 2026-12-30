@@ -80,9 +80,9 @@ final class BuckleFinderSync: FIFinderSync {
             if case .items = context, configuration.airDropEnabled,
                 let service = NSSharingService(named: .sendViaAirDrop)
             {
-                try add(
+                addSignedAction(
                     .airDrop, files: context.files, title: service.title, image: service.image, to: menu,
-                    actions: &actions)
+                    store: store, actions: &actions)
             }
             let directory: URL?
             if configuration.terminalEnabled || configuration.moveEnabled || configuration.newTextFileEnabled {
@@ -99,9 +99,9 @@ final class BuckleFinderSync: FIFinderSync {
                 directory = nil
             }
             if configuration.terminalEnabled, let directory {
-                try add(
+                addSignedAction(
                     .terminal, files: [directory], title: localized("finder.terminal.title", language: language),
-                    image: FinderAction.terminal.menuImage(), to: menu, actions: &actions)
+                    image: FinderAction.terminal.menuImage(), to: menu, store: store, actions: &actions)
             }
             if configuration.copyPathEnabled {
                 let item = NSMenuItem(
@@ -131,7 +131,7 @@ final class BuckleFinderSync: FIFinderSync {
             }
             if configuration.moveEnabled, let directory {
                 do {
-                    let key = try store.loadMoveKey()
+                    let key = try store.loadActionKey()
                     let request = try FinderActionRequest(
                         action: .move, files: [directory], clipboardChangeCount: NSPasteboard.general.changeCount
                     ).signed(using: key).url()
@@ -165,14 +165,22 @@ final class BuckleFinderSync: FIFinderSync {
         menu.addItem(item)
     }
 
-    private nonisolated func add(
+    private nonisolated func addSignedAction(
         _ action: FinderAction, files: [URL], title: String, image: NSImage?, to menu: NSMenu,
-        actions: inout [Int: MenuAction]
-    ) throws {
+        store: FinderConfigurationStore, actions: inout [Int: MenuAction]
+    ) {
         let item = NSMenuItem(title: title, action: #selector(performAction(_:)), keyEquivalent: "")
         item.target = self
         item.image = image
-        item.tag = register(.open(try FinderActionRequest(action: action, files: files).url()), in: &actions)
+        do {
+            let key = try store.loadActionKey()
+            let url = try FinderActionRequest(action: action, files: files).signed(using: key).url()
+            item.tag = register(.open(url), in: &actions)
+        } catch {
+            logger.error("Could not prepare Finder action request: \(error.localizedDescription, privacy: .private)")
+            item.action = nil
+            item.isEnabled = false
+        }
         menu.addItem(item)
     }
 

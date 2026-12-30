@@ -129,7 +129,7 @@
 "permissions.required.title" = "파일 이동 권한 필요";
 "permissions.authorize" = "권한 허용";
 "finder.move.disabled.help" = "Buckle 메뉴 막대 메뉴에서 여기로 항목 이동을 켠 다음 Finder 우클릭 메뉴를 다시 여세요.";
-"finder.move.authorization.failed" = "여기로 항목 이동을 사용할 수 없습니다: %@. 다른 Finder 작업은 계속 사용할 수 있으며 여기로 항목 이동을 끌 수 있습니다.";
+"finder.action.authorization.failed" = "AirDrop, 터미널에서 열기 및 여기로 항목 이동을 사용할 수 없습니다: %@";
 "finder.move.destination.unavailable.title" = "대상 폴더에 접근할 수 없음";
 "finder.move.destination.unavailable.help" = "대상 폴더가 여전히 존재하고 디스크가 연결되어 있으며 접근 권한이 있는지 확인한 뒤 우클릭 메뉴를 다시 열어 시도하세요.";
 "onboarding.title" = "Buckle에 오신 것을 환영합니다";
@@ -162,7 +162,6 @@
 "dock.middleClick.title" = "가운데 클릭으로 앱 종료";
 "dock.status.disabled" = "꺼짐";
 "dock.status.accessibility" = "손쉬운 사용 권한이 필요합니다.";
-"dock.status.input.monitoring" = "마우스 필터를 시작하려면 입력 모니터링 권한이 필요합니다.";
 "dock.status.unavailable" = "마우스 필터를 시작할 수 없습니다. 권한을 확인한 후 기능을 껐다 켜세요.";
 "dock.status.running" = "마우스 필터 활성화됨";
 "dock.status.suspended" = "Buckle 종료 중 일시 중지됨";

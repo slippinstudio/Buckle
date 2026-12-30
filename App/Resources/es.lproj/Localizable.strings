@@ -129,7 +129,7 @@
 "permissions.required.title" = "Se necesita permiso para trasladar archivos";
 "permissions.authorize" = "Autorizar";
 "finder.move.disabled.help" = "Activa Trasladar ítems aquí en el menú de Buckle de la barra de menús y vuelve a abrir el menú contextual de Finder.";
-"finder.move.authorization.failed" = "Trasladar ítems aquí no está disponible: %@. Las demás acciones de Finder siguen disponibles y puedes desactivar Trasladar ítems aquí.";
+"finder.action.authorization.failed" = "AirDrop, Abrir en Terminal y Trasladar ítems aquí no están disponibles: %@";
 "finder.move.destination.unavailable.title" = "No se puede acceder a la carpeta de destino";
 "finder.move.destination.unavailable.help" = "Comprueba que la carpeta de destino sigue existiendo, que su disco está conectado y que tienes acceso. Después vuelve a abrir el menú contextual e inténtalo de nuevo.";
 "onboarding.title" = "Te damos la bienvenida a Buckle";
@@ -162,7 +162,6 @@
 "dock.middleClick.title" = "Cerrar apps con el clic central";
 "dock.status.disabled" = "Desactivado";
 "dock.status.accessibility" = "Se necesita permiso de accesibilidad.";
-"dock.status.input.monitoring" = "Se necesita permiso de monitorización de entrada para iniciar el filtro del ratón.";
 "dock.status.unavailable" = "No se ha podido iniciar el filtro del ratón. Comprueba los permisos y desactiva y vuelve a activar la función.";
 "dock.status.running" = "Filtro del ratón activo";
 "dock.status.suspended" = "Pausado mientras se cierra Buckle";

@@ -12,7 +12,7 @@ final class FinderExtensionController {
 
     private(set) var state: State = .checking
     private(set) var configuration: FinderConfiguration?
-    private(set) var moveAuthorizationError: String?
+    private(set) var actionAuthorizationError: String?
     private(set) var newTextFileAuthorizationError: String?
     private(set) var isBusy = false
     @ObservationIgnored private let configurationStore: () throws -> FinderConfigurationStore
@@ -31,7 +31,7 @@ final class FinderExtensionController {
         isBusy = true
         defer { isBusy = false }
         configuration = nil
-        moveAuthorizationError = nil
+        actionAuthorizationError = nil
         newTextFileAuthorizationError = nil
         do {
             do {
@@ -43,10 +43,10 @@ final class FinderExtensionController {
                     try store.save(loaded)
                 }
                 configuration = loaded
-                if loaded.moveEnabled {
-                    do { try store.prepareMoveKey() } catch {
-                        moveAuthorizationError = localizedFormat(
-                            "finder.move.authorization.failed", error.localizedDescription)
+                if Self.usesActionKey(loaded) {
+                    do { try store.prepareActionKey() } catch {
+                        actionAuthorizationError = localizedFormat(
+                            "finder.action.authorization.failed", error.localizedDescription)
                     }
                 }
                 if loaded.newTextFileEnabled {
@@ -78,13 +78,19 @@ final class FinderExtensionController {
     func setEnabled(_ enabled: Bool, for action: FinderAction) throws {
         let store = try configurationStore()
         var updated = try store.load()
-        if action == .move && enabled { try store.prepareMoveKey() }
+        if action.usesSignedActionURL && enabled { try store.prepareActionKey() }
         if action == .newTextFile && enabled { try store.prepareNewTextFileKey() }
         updated.setEnabled(enabled, for: action)
         try store.save(updated)
         configuration = updated
-        if action == .move { moveAuthorizationError = nil }
+        if (action.usesSignedActionURL && enabled) || !Self.usesActionKey(updated) {
+            actionAuthorizationError = nil
+        }
         if action == .newTextFile { newTextFileAuthorizationError = nil }
+    }
+
+    private static func usesActionKey(_ configuration: FinderConfiguration) -> Bool {
+        FinderAction.allCases.contains { $0.usesSignedActionURL && configuration.isEnabled($0) }
     }
 
     func enable() async {

@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import os.lock
 
 private actor MoveCommand {
     private(set) var calls: [[String]] = []
@@ -145,6 +146,7 @@ enum FinderMoveCheck {
         try await verifyDisappearingDestination(in: root)
         verifyAlerts()
         try await verifyPermissionStates()
+        try await verifySystemEventsPermission()
         try await verifyPermissionRequestDuringRefresh()
         try await verifyDispatchGuards()
         try await verifyCustomShortcutMatching()
@@ -160,6 +162,47 @@ enum FinderMoveCheck {
         print(
             "Native Finder handoff validates permissions and destination, preserves arguments, propagates errors, and rejects stale clipboard requests without moving files."
         )
+    }
+    private static func verifySystemEventsPermission() async throws {
+        let targetNotRunning = NSError(domain: NSOSStatusErrorDomain, code: Int(procNotFound))
+        for retrySucceeds in [true, false] {
+            let attempts = OSAllocatedUnfairLock(initialState: [String]())
+            let probe = AutomationPermissionProbe(
+                query: { target, request in
+                    precondition(target == .systemEvents && !request)
+                    let didOpen = attempts.withLock { calls in
+                        calls.append("query")
+                        return calls.contains("open")
+                    }
+                    if didOpen && retrySucceeds { return true }
+                    throw targetNotRunning
+                },
+                isSystemEventsRunning: {
+                    attempts.withLock { $0.append("checkRunning") }
+                    // Simulate a running-app list that still reports the exiting process.
+                    return true
+                },
+                openSystemEvents: { attempts.withLock { $0.append("open") } })
+            let background = try await probe.systemEventsGrantedIfRunning()
+            precondition(background == nil && attempts.withLock { $0 == ["query"] })
+            do {
+                let action = try await probe.systemEventsGrantedForAction(requestPermission: false)
+                precondition(retrySucceeds && action)
+            } catch let error as NSError
+                where error.domain == targetNotRunning.domain && error.code == targetNotRunning.code
+            {
+                precondition(!retrySucceeds)
+            }
+            precondition(attempts.withLock { $0 == ["query", "checkRunning", "query", "open", "query"] })
+        }
+        let failing = AutomationPermissionProbe(
+            query: { _, _ in throw CocoaError(.fileReadNoPermission) },
+            isSystemEventsRunning: { preconditionFailure("A silent check must never inspect running applications") },
+            openSystemEvents: { preconditionFailure("A silent check must never launch System Events") })
+        do {
+            _ = try await failing.systemEventsGrantedIfRunning()
+            preconditionFailure("A real query failure was treated as an idle target")
+        } catch CocoaError.fileReadNoPermission {}
     }
     private static func verifyDisappearingDestination(in root: URL) async throws {
         let destination = root.appendingPathComponent("vanishing folder")

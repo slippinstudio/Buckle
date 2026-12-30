@@ -105,18 +105,19 @@ struct FinderConfigurationStore {
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
     }
 
-    private var moveKeyFile: URL { directory.appendingPathComponent("move-request.key") }
+    // Keep the existing on-disk key when upgrading installations that already sign move requests.
+    private var actionKeyFile: URL { directory.appendingPathComponent("move-request.key") }
 
-    func loadMoveKey() throws -> SymmetricKey {
-        let data = try Data(contentsOf: moveKeyFile)
+    func loadActionKey() throws -> SymmetricKey {
+        let data = try Data(contentsOf: actionKeyFile)
         guard data.count == 32 else { throw CocoaError(.fileReadCorruptFile) }
         return SymmetricKey(data: data)
     }
 
     // Only the host writes this key. The sandboxed extension has read-only access to this directory.
-    func prepareMoveKey() throws {
-        if FileManager.default.fileExists(atPath: moveKeyFile.path) {
-            _ = try loadMoveKey()
+    func prepareActionKey() throws {
+        if FileManager.default.fileExists(atPath: actionKeyFile.path) {
+            _ = try loadActionKey()
             return
         }
         try FileManager.default.createDirectory(
@@ -125,7 +126,7 @@ struct FinderConfigurationStore {
         let data = key.withUnsafeBytes { Data($0) }
         guard
             FileManager.default.createFile(
-                atPath: moveKeyFile.path, contents: data, attributes: [.posixPermissions: 0o600])
+                atPath: actionKeyFile.path, contents: data, attributes: [.posixPermissions: 0o600])
         else { throw CocoaError(.fileWriteUnknown) }
     }
 
@@ -144,6 +145,13 @@ enum FinderAction: String, CaseIterable {
     case copyPath = "copy-path"
     case move
     case newTextFile = "new-text-file"
+
+    var usesSignedActionURL: Bool {
+        switch self {
+        case .airDrop, .terminal, .move: true
+        case .copyPath, .newTextFile: false
+        }
+    }
 }
 
 enum FinderMenuContext {
@@ -172,8 +180,8 @@ struct FinderActionRequest: Equatable {
     let signature: Data?
 
     init(action: FinderAction, files: [URL], clipboardChangeCount: Int? = nil, signature: Data? = nil) throws {
-        // Clipboard writes stay inside the extension and are never accepted through the public URL scheme.
-        guard action != .copyPath && action != .newTextFile else { throw RequestError.invalidRoute }
+        // Copy Path stays inside the extension. New Text File uses its own request format.
+        guard action.usesSignedActionURL else { throw RequestError.invalidRoute }
         guard !files.isEmpty,
             files.allSatisfy({
                 $0.isFileURL && ($0.host == nil || $0.host == "" || $0.host == "localhost")
@@ -183,7 +191,7 @@ struct FinderActionRequest: Equatable {
         guard (action == .move) == (clipboardChangeCount != nil), clipboardChangeCount.map({ $0 >= 0 }) != false else {
             throw RequestError.invalidRoute
         }
-        guard signature == nil || (action == .move && signature?.count == 32) else { throw RequestError.invalidRoute }
+        if let signature, signature.count != 32 { throw RequestError.invalidRoute }
         self.signature = signature
         self.action = action
         self.files = files
@@ -220,14 +228,13 @@ struct FinderActionRequest: Equatable {
     }
 
     func signed(using key: SymmetricKey) throws -> Self {
-        guard action == .move else { throw RequestError.invalidRoute }
         let signature = HMAC<SHA256>.authenticationCode(for: try signingData(), using: key)
         return try Self(
             action: action, files: files, clipboardChangeCount: clipboardChangeCount, signature: Data(signature))
     }
 
     func authenticates(using key: SymmetricKey) throws -> Bool {
-        guard action == .move, let signature else { return false }
+        guard let signature else { return false }
         return HMAC<SHA256>.isValidAuthenticationCode(signature, authenticating: try signingData(), using: key)
     }
 

@@ -129,7 +129,7 @@
 "permissions.required.title" = "需要授权才能移动文件";
 "permissions.authorize" = "去授权";
 "finder.move.disabled.help" = "请在 Buckle 的菜单栏菜单中开启“将项目移到这里”，再重新打开访达右键菜单。";
-"finder.move.authorization.failed" = "移动功能暂不可用：%@。其他访达操作仍可使用，也可以关闭“将项目移到这里”。";
+"finder.action.authorization.failed" = "隔空投送、在终端中打开和将项目移到这里暂不可用：%@";
 "finder.move.destination.unavailable.title" = "无法访问目标文件夹";
 "finder.move.destination.unavailable.help" = "请确认目标文件夹仍然存在、所在磁盘已连接，且你有权访问，然后重新打开右键菜单重试。";
 "onboarding.title" = "欢迎使用 Buckle";
@@ -162,7 +162,6 @@
 "dock.middleClick.title" = "中键点击退出应用";
 "dock.status.disabled" = "已关闭";
 "dock.status.accessibility" = "需要辅助功能权限。";
-"dock.status.input.monitoring" = "需要输入监控权限才能启动鼠标事件过滤。";
 "dock.status.unavailable" = "鼠标事件过滤未能启动。请检查权限，再关闭并重新开启此功能重试。";
 "dock.status.running" = "鼠标事件过滤已启用";
 "dock.status.suspended" = "Buckle 退出期间已暂停";

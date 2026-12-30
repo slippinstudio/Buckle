@@ -129,7 +129,7 @@
 "permissions.required.title" = "搬移檔案需要授權";
 "permissions.authorize" = "前往授權";
 "finder.move.disabled.help" = "請在 Buckle 的選單列選單中開啟「搬移項目至此」，再重新開啟 Finder 右鍵選單。";
-"finder.move.authorization.failed" = "搬移功能暫時無法使用：%@。其他 Finder 操作仍可使用，也可以關閉「搬移項目至此」。";
+"finder.action.authorization.failed" = "AirDrop、在終端機中打開和搬移項目至此暫時無法使用：%@";
 "finder.move.destination.unavailable.title" = "無法存取目標檔案夾";
 "finder.move.destination.unavailable.help" = "請確認目標檔案夾仍然存在、所在磁碟已連接，且你有權存取，再重新開啟右鍵選單重試。";
 "onboarding.title" = "歡迎使用 Buckle";
@@ -162,7 +162,6 @@
 "dock.middleClick.title" = "按中鍵結束應用程式";
 "dock.status.disabled" = "已關閉";
 "dock.status.accessibility" = "需要輔助使用權限。";
-"dock.status.input.monitoring" = "需要輸入監控權限才能啟動滑鼠事件過濾。";
 "dock.status.unavailable" = "滑鼠事件過濾無法啟動。請檢查權限，再關閉並重新開啟此功能重試。";
 "dock.status.running" = "滑鼠事件過濾已啟用";
 "dock.status.suspended" = "Buckle 結束期間已暫停";

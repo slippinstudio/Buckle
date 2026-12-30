@@ -1,1 +1,4 @@
 "NSAppleEventsUsageDescription" = "Buckle は Finder で移動先フォルダを開き、System Events を通じて要求された標準のファイル移動とシステムメモリウインドウを実行します。";
+"NSDesktopFolderUsageDescription" = "Buckle は「デスクトップ」フォルダにアクセスし、選択したファイルを AirDrop で共有したり、要求に応じて新しいテキストファイルを作成したりします。";
+"NSDocumentsFolderUsageDescription" = "Buckle は「書類」フォルダにアクセスし、選択したファイルを AirDrop で共有したり、要求に応じて新しいテキストファイルを作成したりします。";
+"NSDownloadsFolderUsageDescription" = "Buckle は「ダウンロード」フォルダにアクセスし、選択したファイルを AirDrop で共有したり、要求に応じて新しいテキストファイルを作成したりします。";

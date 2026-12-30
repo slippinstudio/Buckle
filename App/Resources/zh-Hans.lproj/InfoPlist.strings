@@ -1,1 +1,4 @@
 "NSAppleEventsUsageDescription" = "Buckle 控制访达打开目标文件夹，并通过 System Events 触发你请求的原生文件移动和系统内存窗口。";
+"NSDesktopFolderUsageDescription" = "Buckle 访问你的“桌面”文件夹，以便通过隔空投送分享所选文件，并按你的请求新建文本文件。";
+"NSDocumentsFolderUsageDescription" = "Buckle 访问你的“文稿”文件夹，以便通过隔空投送分享所选文件，并按你的请求新建文本文件。";
+"NSDownloadsFolderUsageDescription" = "Buckle 访问你的“下载”文件夹，以便通过隔空投送分享所选文件，并按你的请求新建文本文件。";

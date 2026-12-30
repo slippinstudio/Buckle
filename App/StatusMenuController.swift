@@ -109,7 +109,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
                 owner.dock.setEnabled(enabling)
                 if enabling {
                     switch owner.dock.status {
-                    case .accessibilityRequired, .inputMonitoringRequired, .unavailable:
+                    case .accessibilityRequired, .unavailable:
                         owner.openSettings(.permissions)
                     case .disabled, .running, .suspended, .quitRejected:
                         break

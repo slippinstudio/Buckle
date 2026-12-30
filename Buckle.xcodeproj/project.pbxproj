@@ -244,7 +244,6 @@
 			"buildActionMask" = "2147483647";
 			"files" = (
 				"18DEEE60084FF32943165397",
-				"F6ACFEFE3363C7AE46006094",
 			);
 			"runOnlyForDeploymentPostprocessing" = "0";
 		};
@@ -742,10 +741,6 @@
 		"1D849538782218097882FFDD" = {
 			"isa" = "PBXBuildFile";
 			"fileRef" = "F8995BA5891B07E328C60D6B";
-		};
-		"F6ACFEFE3363C7AE46006094" = {
-			"isa" = "PBXBuildFile";
-			"fileRef" = "C8202EAA37B48C49144CA32D";
 		};
 		"98E770CE446F156F54076207" = {
 			"isa" = "PBXBuildFile";

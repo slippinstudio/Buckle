@@ -1,3 +1,4 @@
+import AppKit
 import ApplicationServices
 import Foundation
 import Observation
@@ -49,8 +50,66 @@ enum PermissionRequirement: LocalizedError {
 // The permission API can block and must not run on the UI thread.
 actor AutomationPermissionProbe {
     static let shared = AutomationPermissionProbe()
-    func granted(_ target: AutomationTarget, requestPermission: Bool) async throws -> Bool {
-        try target.permissionGranted(requestPermission: requestPermission)
+    private let query: @Sendable (AutomationTarget, Bool) throws -> Bool
+    private let isSystemEventsRunning: @MainActor @Sendable () -> Bool
+    private let openSystemEvents: @MainActor @Sendable () async throws -> Void
+
+    init(
+        query: @escaping @Sendable (AutomationTarget, Bool) throws -> Bool = {
+            try $0.permissionGranted(requestPermission: $1)
+        },
+        isSystemEventsRunning: @escaping @MainActor @Sendable () -> Bool = {
+            NSRunningApplication.runningApplications(withBundleIdentifier: AutomationTarget.systemEvents.rawValue)
+                .contains { !$0.isTerminated }
+        },
+        openSystemEvents: @escaping @MainActor @Sendable () async throws -> Void = {
+            let configuration = NSWorkspace.OpenConfiguration()
+            configuration.activates = false
+            configuration.hides = true
+            _ = try await NSWorkspace.shared.openApplication(
+                at: URL(fileURLWithPath: "/System/Library/CoreServices/System Events.app"), configuration: configuration
+            )
+        }
+    ) {
+        self.query = query
+        self.isSystemEventsRunning = isSystemEventsRunning
+        self.openSystemEvents = openSystemEvents
+    }
+
+    func granted(_ target: AutomationTarget, requestPermission: Bool) throws -> Bool {
+        try query(target, requestPermission)
+    }
+
+    func systemEventsGrantedIfRunning() throws -> Bool? {
+        do {
+            return try granted(.systemEvents, requestPermission: false)
+        } catch let error as NSError where Self.isTargetNotRunning(error) {
+            return nil
+        }
+    }
+
+    func systemEventsGrantedForAction(requestPermission: Bool) async throws -> Bool {
+        try await launchSystemEventsIfNeeded(forceLaunch: false)
+        try Task.checkCancellation()
+        do {
+            return try granted(.systemEvents, requestPermission: requestPermission)
+        } catch let error as NSError where Self.isTargetNotRunning(error) {
+            // The running-app list can still contain System Events after the permission query reports it gone.
+            try await launchSystemEventsIfNeeded(forceLaunch: true)
+            try Task.checkCancellation()
+            return try granted(.systemEvents, requestPermission: requestPermission)
+        }
+    }
+
+    private static func isTargetNotRunning(_ error: NSError) -> Bool {
+        error.domain == NSOSStatusErrorDomain && error.code == Int(procNotFound)
+    }
+
+    @MainActor
+    private func launchSystemEventsIfNeeded(forceLaunch: Bool) async throws {
+        if forceLaunch || !isSystemEventsRunning() {
+            try await openSystemEvents()
+        }
     }
 }
 
@@ -65,12 +124,12 @@ final class FinderAutomationPermission {
     @ObservationIgnored private var checkTask: (requestsPermission: Bool, task: Task<Void, Error>)?
     private let query: @MainActor (Bool) async throws -> Bool
 
-    init(
-        query: @escaping @MainActor (Bool) async throws -> Bool = {
-            try await AutomationPermissionProbe.shared.granted(.finder, requestPermission: $0)
-        }
-    ) {
+    init(query: @escaping @MainActor (Bool) async throws -> Bool = FinderAutomationPermission.defaultQuery) {
         self.query = query
+    }
+
+    private static func defaultQuery(_ requestPermission: Bool) async throws -> Bool {
+        try await AutomationPermissionProbe.shared.granted(.finder, requestPermission: requestPermission)
     }
 
     // Silent checks expose errors through state; explicit requests also throw to their caller.

@@ -129,7 +129,7 @@
 "permissions.required.title" = "Berechtigung zum Bewegen erforderlich";
 "permissions.authorize" = "Autorisieren";
 "finder.move.disabled.help" = "Aktiviere „Objekte hierherbewegen“ im Menüleistenmenü von Buckle und öffne das Finder-Kontextmenü erneut.";
-"finder.move.authorization.failed" = "„Objekte hierherbewegen“ ist nicht verfügbar: %@. Andere Finder-Aktionen bleiben verfügbar. Du kannst „Objekte hierherbewegen“ ausschalten.";
+"finder.action.authorization.failed" = "AirDrop, Im Terminal öffnen und Objekte hierherbewegen sind nicht verfügbar: %@";
 "finder.move.destination.unavailable.title" = "Kein Zugriff auf den Zielordner";
 "finder.move.destination.unavailable.help" = "Prüfe, ob der Zielordner noch existiert, sein Laufwerk verbunden ist und du Zugriff hast. Öffne dann das Kontextmenü erneut und versuche es noch einmal.";
 "onboarding.title" = "Willkommen bei Buckle";
@@ -162,7 +162,6 @@
 "dock.middleClick.title" = "Apps per Mittelklick beenden";
 "dock.status.disabled" = "Aus";
 "dock.status.accessibility" = "Zugriff auf Bedienungshilfen erforderlich.";
-"dock.status.input.monitoring" = "Zum Starten des Mausfilters ist die Eingabeüberwachung erforderlich.";
 "dock.status.unavailable" = "Der Mausfilter konnte nicht starten. Prüfe die Berechtigungen und schalte die Funktion aus und wieder ein.";
 "dock.status.running" = "Mausfilter aktiv";
 "dock.status.suspended" = "Während Buckle beendet wird pausiert";

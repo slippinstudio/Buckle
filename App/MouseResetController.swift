@@ -371,6 +371,8 @@ final class NativeMouseReset: MouseResetOperations {
 enum MouseResetServiceRefresh {
     typealias Execute = (String, [String], CommandRunner.CompletionPolicy) async throws -> String
 
+    // The inherited refresh signals all matching tccd processes, including the system daemon.
+    // A user-only refresh needs verification with the supported mouse tools before narrowing this scope.
     // killall -q suppresses only the no-match diagnostic; permission and signalling failures retain output.
     static let permissionCommand = """
         output=$(/usr/bin/killall -q tccd 2>&1)

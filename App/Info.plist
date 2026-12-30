@@ -46,6 +46,12 @@
 	<true/>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>Buckle controls Finder to open the destination folder and System Events to trigger native file moves and the system memory window you request.</string>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>Buckle accesses your Desktop folder to share selected files via AirDrop and create new text files at your request.</string>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>Buckle accesses your Documents folder to share selected files via AirDrop and create new text files at your request.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>Buckle accesses your Downloads folder to share selected files via AirDrop and create new text files at your request.</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

@@ -129,7 +129,7 @@
 "permissions.required.title" = "ファイルの移動に権限が必要です";
 "permissions.authorize" = "許可する";
 "finder.move.disabled.help" = "Buckle のメニューバーメニューで「ここに項目を移動」をオンにしてから、Finder の右クリックメニューを開き直してください。";
-"finder.move.authorization.failed" = "移動機能を利用できません：%@。ほかの Finder 操作は利用でき、「ここに項目を移動」をオフにすることもできます。";
+"finder.action.authorization.failed" = "AirDrop、「ターミナルで開く」、「ここに項目を移動」を利用できません：%@";
 "finder.move.destination.unavailable.title" = "移動先フォルダにアクセスできません";
 "finder.move.destination.unavailable.help" = "移動先フォルダが存在し、ディスクが接続され、アクセス権があることを確認してから、右クリックメニューを開き直して再試行してください。";
 "onboarding.title" = "Buckle へようこそ";
@@ -162,7 +162,6 @@
 "dock.middleClick.title" = "中クリックでアプリを終了";
 "dock.status.disabled" = "オフ";
 "dock.status.accessibility" = "アクセシビリティの許可が必要です。";
-"dock.status.input.monitoring" = "マウスフィルタの開始には入力監視の許可が必要です。";
 "dock.status.unavailable" = "マウスフィルタを開始できません。権限を確認し、この機能をオフにして再度オンにしてください。";
 "dock.status.running" = "マウスフィルタ動作中";
 "dock.status.suspended" = "Buckle の終了中は一時停止";

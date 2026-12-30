@@ -167,7 +167,7 @@ final class ApplicationSettingsViewController: NSViewController {
             _ = finder.state
             _ = finder.configuration
             _ = finder.newTextFileAuthorizationError
-            _ = finder.moveAuthorizationError
+            _ = finder.actionAuthorizationError
             _ = finder.isBusy
             _ = updates.canCheck
             _ = updates.checkSchedule
@@ -365,17 +365,6 @@ final class ApplicationSettingsViewController: NSViewController {
         addSection(localized("settings.updates"), rows: updateRows())
     }
 
-    @objc private func openInputMonitoring() {
-        guard !lifecycle.terminationRequested else { return }
-        CGRequestListenEventAccess()
-        dock.refresh()
-        if dock.status == .inputMonitoringRequired,
-            let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent")
-        {
-            NSWorkspace.shared.open(url)
-        }
-    }
-
     private func startupRows() -> [NSView] {
         // Fresh installs, reinstalls, and ad-hoc re-signed builds have no BTM record yet, so
         // SMAppService.mainApp.status reports .notFound. Keep the toggle enabled so users can register.
@@ -483,7 +472,7 @@ final class ApplicationSettingsViewController: NSViewController {
                 rows.append(settingRow(localized("settings.finder.actions"), control: finderPermissionControl()))
                 if let message = finderStatusMessage { rows.append(noticeRow(message, color: .systemRed)) }
             }
-            if let message = finder.moveAuthorizationError { rows.append(noticeRow(message, color: .systemRed)) }
+            if let message = finder.actionAuthorizationError { rows.append(noticeRow(message, color: .systemRed)) }
             if let message = finder.newTextFileAuthorizationError {
                 rows.append(noticeRow(message, color: .systemRed))
             }
@@ -518,6 +507,9 @@ final class ApplicationSettingsViewController: NSViewController {
         case .unchecked:
             accessibilityStatus = .checking
             automationStatus = .checking
+        case .automationUnchecked:
+            accessibilityStatus = .granted
+            automationStatus = .unknown
         case .granted:
             accessibilityStatus = .granted
             automationStatus = .granted
@@ -560,18 +552,13 @@ final class ApplicationSettingsViewController: NSViewController {
         case .accessibilityRequired:
             // Top Accessibility row already provides the Authorize button; only add context here.
             rows.append(noticeRow("\(dockTitle): \(dock.status.title)", color: .systemOrange))
-        case .inputMonitoringRequired:
-            rows.append(
-                noticeRow(
-                    "\(dockTitle): \(dock.status.title)", color: .systemOrange,
-                    action: button(localized("permissions.authorize"), action: #selector(openInputMonitoring))))
         case .unavailable, .quitRejected:
             rows.append(noticeRow("\(dockTitle): \(dock.status.title)", color: .systemRed))
         }
         addSection(localized("settings.permissions"), rows: rows)
         if let error = memoryPanel.error ?? memoryPanel.permissionError { addDescription(error) }
         if case .failed(let message) = finderAutomation.state { addDescription(message) }
-        if let message = finder.moveAuthorizationError { addDescription(message) }
+        if let message = finder.actionAuthorizationError { addDescription(message) }
         if let message = finder.newTextFileAuthorizationError { addDescription(message) }
         if let message = finderStatusMessage { addDescription(message) }
     }

@@ -21,23 +21,41 @@ enum FinderActionCheck {
                 preconditionFailure(error.localizedDescription)
             }
         }
-        let moveKey = SymmetricKey(size: .bits256)
+        let key = SymmetricKey(size: .bits256)
         let enabledConfiguration = FinderConfiguration(
             airDropEnabled: true, terminalEnabled: true, copyPathEnabled: true, moveEnabled: true)
+        let airDropRequest = try FinderActionRequest(action: .airDrop, files: [root]).signed(using: key)
+        let terminalRequest = try FinderActionRequest(action: .terminal, files: [root]).signed(using: key)
         let sharingLifecycle = ApplicationLifecycle()
         let airDrop = FakeAirDrop()
         var terminalAfterSharing = false
         let shortcut = FinderActionService(
             lifecycle: sharingLifecycle, airDrop: airDrop,
-            openTerminal: { _ in terminalAfterSharing = true }, configuration: { enabledConfiguration })
-        try await shortcut.handle(FinderActionRequest(action: .airDrop, files: [root]))
+            openTerminal: { _ in terminalAfterSharing = true }, configuration: { enabledConfiguration },
+            actionKey: { key })
+        let wrongKey = SymmetricKey(size: .bits256)
+        for (valid, otherAction) in [(airDropRequest, FinderAction.terminal), (terminalRequest, .airDrop)] {
+            let unsigned = try FinderActionRequest(action: valid.action, files: [root])
+            let changedPath = try FinderActionRequest(
+                action: valid.action, files: [root.deletingLastPathComponent()],
+                signature: valid.signature)
+            let changedAction = try FinderActionRequest(action: otherAction, files: [root], signature: valid.signature)
+            for invalid in [unsigned, try unsigned.signed(using: wrongKey), changedPath, changedAction] {
+                do {
+                    try await shortcut.handle(FinderActionRequest(url: invalid.url()))
+                    preconditionFailure("An invalid signature reached a Finder action")
+                } catch FinderActionRequest.RequestError.invalidRoute {}
+            }
+        }
+        precondition(airDrop.requests.isEmpty && !terminalAfterSharing && !sharingLifecycle.isActive(.finderAction))
+        try await shortcut.handle(FinderActionRequest(url: airDropRequest.url()))
         precondition(airDrop.requests == [[root]])
         precondition(!sharingLifecycle.isActive(.finderAction), "AirDrop must not wait for a delegate callback")
-        try await shortcut.handle(FinderActionRequest(action: .terminal, files: [root]))
+        try await shortcut.handle(FinderActionRequest(url: terminalRequest.url()))
         precondition(terminalAfterSharing)
         airDrop.error = CocoaError(.fileReadNoPermission)
         do {
-            try await shortcut.handle(FinderActionRequest(action: .airDrop, files: [root]))
+            try await shortcut.handle(airDropRequest)
             preconditionFailure("Presentation failure was hidden")
         } catch CocoaError.fileReadNoPermission {}
         precondition(!sharingLifecycle.isActive(.finderAction))
@@ -51,10 +69,11 @@ enum FinderActionCheck {
         var openedWhileSharing = false
         let realShortcut = FinderActionService(
             lifecycle: realLifecycle, airDrop: realAirDrop,
-            openTerminal: { _ in openedWhileSharing = true }, configuration: { enabledConfiguration })
-        try await realShortcut.handle(FinderActionRequest(action: .airDrop, files: [root]))
+            openTerminal: { _ in openedWhileSharing = true }, configuration: { enabledConfiguration },
+            actionKey: { key })
+        try await realShortcut.handle(airDropRequest)
         precondition(sharingService.delegate != nil, "The session must still be awaiting system callbacks")
-        try await realShortcut.handle(FinderActionRequest(action: .terminal, files: [root]))
+        try await realShortcut.handle(terminalRequest)
         precondition(openedWhileSharing && !realLifecycle.isActive(.finderAction))
         precondition(realLifecycle.requestTermination())
         let lifecycle = ApplicationLifecycle()
@@ -64,21 +83,21 @@ enum FinderActionCheck {
             openTerminal: { directory in
                 precondition(lifecycle.isActive(.finderAction))
                 opened.append(directory)
-            }, configuration: { enabledConfiguration })
-        try await service.handle(FinderActionRequest(action: .terminal, files: [root]))
+            }, configuration: { enabledConfiguration }, actionKey: { key })
+        try await service.handle(terminalRequest)
         precondition(opened == [root] && !lifecycle.isActive(.finderAction))
         let denied = FinderActionService(
             lifecycle: lifecycle, openTerminal: { _ in preconditionFailure("Disabled action launched Terminal") },
             configuration: { FinderConfiguration(airDropEnabled: true, terminalEnabled: false) })
         do {
-            try await denied.handle(FinderActionRequest(action: .terminal, files: [root]))
+            try await denied.handle(terminalRequest)
             preconditionFailure("Disabled action was accepted")
         } catch CocoaError.featureUnsupported {}
         let failing = FinderActionService(
             lifecycle: lifecycle, openTerminal: { _ in throw CocoaError(.fileReadNoPermission) },
-            configuration: { enabledConfiguration })
+            configuration: { enabledConfiguration }, actionKey: { key })
         do {
-            try await failing.handle(FinderActionRequest(action: .terminal, files: [root]))
+            try await failing.handle(terminalRequest)
             preconditionFailure("Terminal error was swallowed")
         } catch CocoaError.fileReadNoPermission {}
         precondition(!lifecycle.isActive(.finderAction))
@@ -88,10 +107,10 @@ enum FinderActionCheck {
         try Data("keep".utf8).write(to: source)
         board.writeObjects([source as NSURL])
         let moveRequest = try FinderActionRequest(action: .move, files: [root], clipboardChangeCount: board.changeCount)
-            .signed(using: moveKey)
+            .signed(using: key)
         var moved: [FinderMovePlan] = []
         let mover = FinderActionService(
-            lifecycle: lifecycle, configuration: { enabledConfiguration }, pasteboard: board, moveKey: { moveKey },
+            lifecycle: lifecycle, configuration: { enabledConfiguration }, pasteboard: board, actionKey: { key },
             move: { plan in
                 precondition(lifecycle.isActive(.finderAction))
                 precondition(plan.sources == [source] && plan.destination == root)
@@ -99,8 +118,8 @@ enum FinderActionCheck {
                 moved.append(plan)
             })
         let unsigned = try FinderActionRequest(action: .move, files: [root], clipboardChangeCount: board.changeCount)
-        let wrongKey = try unsigned.signed(using: SymmetricKey(size: .bits256))
-        for forged in [unsigned, wrongKey] {
+        let wrongSignature = try unsigned.signed(using: wrongKey)
+        for forged in [unsigned, wrongSignature] {
             do {
                 try await mover.handle(FinderActionRequest(url: forged.url()))
                 preconditionFailure("An unauthenticated move was dispatched")
@@ -121,13 +140,13 @@ enum FinderActionCheck {
         board.writeObjects([source as NSURL])
         let pendingRequest = try FinderActionRequest(
             action: .move, files: [root], clipboardChangeCount: board.changeCount
-        ).signed(using: moveKey)
+        ).signed(using: key)
         var finishMove: CheckedContinuation<Void, Never>?
         var terminationReady = false
         movingLifecycle.onReadyToTerminate = { terminationReady = true }
         let pendingMover = FinderActionService(
             lifecycle: movingLifecycle, configuration: { enabledConfiguration }, pasteboard: board,
-            moveKey: { moveKey },
+            actionKey: { key },
             move: { _ in await withCheckedContinuation { finishMove = $0 } })
         let pending = Task { try await pendingMover.handle(pendingRequest) }
         while finishMove == nil { await Task.yield() }
@@ -157,10 +176,9 @@ enum FinderActionCheck {
                 lifecycle: lifecycle,
                 openTerminal: { _ in
                     try await withCheckedThrowingContinuation { finishOpening = $0 }
-                }, configuration: { enabledConfiguration })
-            let request = try FinderActionRequest(action: .terminal, files: [root])
+                }, configuration: { enabledConfiguration }, actionKey: { key })
             let opening = Task {
-                do { try await terminal.handle(request) } catch {
+                do { try await terminal.handle(terminalRequest) } catch {
                     if lifecycle.shouldPresentUserActionError(error) { presentedErrors.append(error as NSError) }
                 }
             }
@@ -174,7 +192,7 @@ enum FinderActionCheck {
         }
         precondition(lifecycle.requestTermination())
         do {
-            try await service.handle(FinderActionRequest(action: .terminal, files: [root]))
+            try await service.handle(terminalRequest)
             preconditionFailure("Action started while quitting")
         } catch CocoaError.userCancelled {}
         try await verifyTextCreation(in: root)

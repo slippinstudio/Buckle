@@ -11,11 +11,10 @@ struct DockMiddleClickCheck {
         defer { defaults.removePersistentDomain(forName: suite) }
         let lifecycle = ApplicationLifecycle()
         var accessibility = false
-        var inputMonitoring = false
         var installations = 0
         let controller = DockMiddleClickController(
             lifecycle: lifecycle, defaults: defaults,
-            accessibilityGranted: { accessibility }, inputMonitoringGranted: { inputMonitoring },
+            accessibilityGranted: { accessibility },
             createTap: { mask, _, _ in
                 let expected = [CGEventType.otherMouseDown, .otherMouseUp, .otherMouseDragged]
                     .reduce(CGEventMask(0)) { $0 | (1 << $1.rawValue) }
@@ -33,8 +32,7 @@ struct DockMiddleClickCheck {
         assert(controller.isEnabled && controller.status == .accessibilityRequired)
         accessibility = true
         controller.refresh()
-        assert(controller.status == .inputMonitoringRequired && installations == 1)
-        inputMonitoring = true
+        assert(controller.status == .unavailable && installations == 1)
         controller.refresh()
         assert(controller.status == .unavailable && installations == 2)
         controller.suspend()

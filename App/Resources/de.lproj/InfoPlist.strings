@@ -1,1 +1,4 @@
 "NSAppleEventsUsageDescription" = "Buckle steuert den Finder zum Öffnen des Zielordners und System Events für angeforderte native Dateiverschiebungen und das Systemspeicherfenster.";
+"NSDesktopFolderUsageDescription" = "Buckle greift auf den Ordner „Schreibtisch“ zu, um ausgewählte Dateien per AirDrop zu teilen und auf Anfrage neue Textdateien zu erstellen.";
+"NSDocumentsFolderUsageDescription" = "Buckle greift auf den Ordner „Dokumente“ zu, um ausgewählte Dateien per AirDrop zu teilen und auf Anfrage neue Textdateien zu erstellen.";
+"NSDownloadsFolderUsageDescription" = "Buckle greift auf den Ordner „Downloads“ zu, um ausgewählte Dateien per AirDrop zu teilen und auf Anfrage neue Textdateien zu erstellen.";

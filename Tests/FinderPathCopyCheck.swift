@@ -6,7 +6,7 @@ import os.lock
 enum FinderPathCopyCheck {
     @MainActor static func main() async throws {
         try await verifyNewTextFileCallbacks()
-        try await verifyMissingMoveKeyIsolation()
+        try await verifyMissingActionKeyIsolation()
         try await verifyBackgroundMenuCallbacks()
         try await verifyConcurrentMenuPublication()
         try verifySharedLanguage()
@@ -29,19 +29,23 @@ enum FinderPathCopyCheck {
         )
     }
 
-    @MainActor private static func verifyMissingMoveKeyIsolation() async throws {
+    @MainActor private static func verifyMissingActionKeyIsolation() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { do { try FileManager.default.removeItem(at: root) } catch { preconditionFailure("\(error)") } }
         let store = FinderConfigurationStore(directory: root.appendingPathComponent("configuration"))
         try store.save(
             FinderConfiguration(
-                airDropEnabled: true, terminalEnabled: true, copyPathEnabled: true, moveEnabled: true))
+                airDropEnabled: true, terminalEnabled: true, copyPathEnabled: true, moveEnabled: true,
+                newTextFileEnabled: true))
+        try store.prepareNewTextFileKey()
         let finder = BuckleFinderSync(observeDirectories: { _ in })
         let menu = finder.makeMenu(for: .items([root]), store: store)
-        precondition(menu.items.count == 4, "Missing move key must not drop other menu actions")
+        precondition(menu.items.count == 5, "Missing action key must not drop other menu actions")
         let enabledActions = menu.items.filter { $0.isEnabled && $0.action != nil }
-        precondition(enabledActions.count == 3, "AirDrop, Terminal and Copy Path must remain enabled")
+        precondition(enabledActions.count == 2)
+        precondition(enabledActions.contains { $0.action == NSSelectorFromString("copyPath:") })
+        precondition(enabledActions.contains { $0.title == localized("finder.newTextFile.title") })
     }
 
     @MainActor private static func verifyNewTextFileCallbacks() async throws {
@@ -91,8 +95,8 @@ enum FinderPathCopyCheck {
         try store.save(
             FinderConfiguration(
                 airDropEnabled: true, terminalEnabled: true, copyPathEnabled: true, moveEnabled: true))
-        try store.prepareMoveKey()
-        let key = try store.loadMoveKey()
+        try store.prepareActionKey()
+        let key = try store.loadActionKey()
         let clipboardChangeCount = NSPasteboard.general.changeCount
         let files = [root]
         var receivedRequests: [URL] = []
@@ -158,10 +162,10 @@ enum FinderPathCopyCheck {
         precondition(Set(requests.map(\.action)) == [.airDrop, .terminal, .move])
         for request in requests {
             precondition(request.files == files)
+            let authentic = try request.authenticates(using: key)
+            precondition(authentic)
             if request.action == .move {
                 precondition(request.clipboardChangeCount == clipboardChangeCount)
-                let authentic = try request.authenticates(using: key)
-                precondition(authentic)
             }
         }
     }
@@ -179,7 +183,7 @@ enum FinderPathCopyCheck {
         try store.save(
             FinderConfiguration(
                 airDropEnabled: true, terminalEnabled: true, copyPathEnabled: true, moveEnabled: true))
-        try store.prepareMoveKey()
+        try store.prepareActionKey()
         var requests: [URL] = []
         var copies: [[URL]] = []
         let finder = BuckleFinderSync(

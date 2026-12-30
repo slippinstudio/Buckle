@@ -111,7 +111,7 @@ private final class FakeMemoryRecovery: SystemMemoryPanelOperations {
             throw NSError(domain: "Test", code: 2, userInfo: [NSLocalizedDescriptionKey: "memory recovery failure"])
         }
     }
-    func permissions(requestPermission: Bool) async throws -> MemoryPanelPermissions {
+    func permissions(_ check: MemoryPanelPermissionCheck) async throws -> MemoryPanelPermissions {
         preconditionFailure("Quit recovery must not request permissions")
     }
     func trigger() async throws { preconditionFailure("Quit recovery must not open the memory window") }
@@ -382,6 +382,8 @@ enum MouseResetCheck {
             return ""
         }
         // Exercise the actual fixed shell policy with harmless replacements, without authorization or services.
+        let systemRefresh = "/usr/bin/killall -q tccd"
+        precondition(MouseResetServiceRefresh.permissionCommand.contains("$(\(systemRefresh) 2>&1)"))
         for (replacement, expectedStatus) in [
             ("/bin/sh -c 'exit 1'", 0),
             ("/bin/sh -c 'printf denied >&2; exit 1'", 1),
@@ -389,7 +391,7 @@ enum MouseResetCheck {
             ("/bin/sh -c 'exit 0'", 0),
         ] {
             let command = MouseResetServiceRefresh.permissionCommand.replacingOccurrences(
-                of: "/usr/bin/killall -q tccd", with: replacement)
+                of: systemRefresh, with: replacement)
             do {
                 _ = try await CommandRunner.run("/bin/sh", arguments: ["-c", command])
                 precondition(expectedStatus == 0)

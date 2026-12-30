@@ -133,8 +133,8 @@ import Testing
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { do { try FileManager.default.removeItem(at: directory) } catch { Issue.record(error) } }
     let store = FinderConfigurationStore(directory: directory)
-    try store.prepareMoveKey()
-    let key = try store.loadMoveKey()
+    try store.prepareActionKey()
+    let key = try store.loadActionKey()
     let destination = URL(fileURLWithPath: "/tmp/中文 '$(literal); #?")
     let unsigned = try FinderActionRequest(action: .move, files: [destination], clipboardChangeCount: 123)
     #expect(try !unsigned.authenticates(using: key))
@@ -147,11 +147,11 @@ import Testing
         action: .move, files: [destination], clipboardChangeCount: 124, signature: signed.signature)
     #expect(try !changedTarget.authenticates(using: key))
     #expect(try !changedClipboard.authenticates(using: key))
-    try store.prepareMoveKey()
-    #expect(try signed.authenticates(using: store.loadMoveKey()), "Reopening Buckle must preserve the key")
+    try store.prepareActionKey()
+    #expect(try signed.authenticates(using: store.loadActionKey()), "Reopening Buckle must preserve the key")
     let keyFile = directory.appendingPathComponent("move-request.key")
     let permissions = try FileManager.default.attributesOfItem(atPath: keyFile.path)[.posixPermissions] as? Int
     #expect(permissions == 0o600)
     try Data("broken".utf8).write(to: keyFile)
-    #expect(throws: CocoaError.self) { try store.prepareMoveKey() }
+    #expect(throws: CocoaError.self) { try store.prepareActionKey() }
 }

@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Fixed
+- Removed the Input Monitoring prompt for Dock middle-click quitting. The feature reports an unavailable status if the event filter cannot start.
+- Kept System Events closed during silent permission checks and handled an idle exit when checking automation for Finder moves.
+- Added protected-folder usage descriptions for AirDrop and New Text File.
+
+### Security
+- Required signed Finder requests for AirDrop and Open in Terminal.
+
 ## [0.4.3] - 2026-12-27
 
 ### Improved

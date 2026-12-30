@@ -8,7 +8,7 @@ final class FinderActionService {
     private let airDrop: any AirDropPresenting
     private let openTerminal: (URL) async throws -> Void
     private let configuration: () throws -> FinderConfiguration
-    private let moveKey: () throws -> SymmetricKey
+    private let actionKey: () throws -> SymmetricKey
     private let pasteboard: NSPasteboard
     private let createTextFile: @Sendable (FinderNewTextFileRequest, String) async throws -> URL
     private let revealFile: (URL) -> Void
@@ -20,7 +20,7 @@ final class FinderActionService {
         openTerminal: @escaping (URL) async throws -> Void = FinderActionService.launchTerminal,
         configuration: @escaping () throws -> FinderConfiguration = { try FinderConfigurationStore.standard().load() },
         pasteboard: NSPasteboard = .general,
-        moveKey: @escaping () throws -> SymmetricKey = { try FinderConfigurationStore.standard().loadMoveKey() },
+        actionKey: @escaping () throws -> SymmetricKey = { try FinderConfigurationStore.standard().loadActionKey() },
         move: @escaping @MainActor (FinderMovePlan) async throws -> Void = FinderActionService.performMove,
         createTextFile: @escaping @Sendable (FinderNewTextFileRequest, String) async throws -> URL = FinderActionService
             .createTextFile,
@@ -37,7 +37,7 @@ final class FinderActionService {
         self.openTerminal = openTerminal
         self.configuration = configuration
         self.pasteboard = pasteboard
-        self.moveKey = moveKey
+        self.actionKey = actionKey
         self.move = move
         self.createTextFile = createTextFile
         self.revealFile = revealFile
@@ -55,10 +55,8 @@ final class FinderActionService {
                     : [NSLocalizedDescriptionKey: localized("finder.action.disabled")])
         }
         guard !lifecycle.terminationRequested else { throw CocoaError(.userCancelled) }
-        if request.action == .move {
-            guard try request.authenticates(using: moveKey()) else {
-                throw FinderActionRequest.RequestError.invalidRoute
-            }
+        guard request.signature != nil, try request.authenticates(using: actionKey()) else {
+            throw FinderActionRequest.RequestError.invalidRoute
         }
         guard lifecycle.begin(.finderAction) else {
             throw NSError(

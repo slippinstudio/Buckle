@@ -11,8 +11,8 @@ private final class FakePanelOperations: SystemMemoryPanelOperations {
     var restoreFails = false
     var triggered = false
     var issue: MemoryPanelPermissionIssue?
-    var permissionRequests: [Bool] = []
-    var automationGranted = true
+    var permissionRequests: [MemoryPanelPermissionCheck] = []
+    var automationGranted: Bool? = true
     var onTrigger: (() -> Void)?
     var suspendsPermissionCheck = false
     var suspendsManualRequest = false
@@ -30,14 +30,17 @@ private final class FakePanelOperations: SystemMemoryPanelOperations {
         self.value = value
     }
 
-    func permissions(requestPermission: Bool) async throws -> MemoryPanelPermissions {
-        permissionRequests.append(requestPermission)
-        if (!requestPermission && suspendsPermissionCheck) || (requestPermission && suspendsManualRequest) {
+    func permissions(_ check: MemoryPanelPermissionCheck) async throws -> MemoryPanelPermissions {
+        permissionRequests.append(check)
+        if (check == .background && suspendsPermissionCheck)
+            || (check == .userAction(requestPermission: true) && suspendsManualRequest)
+        {
             await withCheckedContinuation { permissionContinuation = $0 }
         }
         if permissionsFail { throw NSError(domain: "Test", code: 3) }
         return MemoryPanelPermissions(
-            accessibilityGranted: issue != .accessibility, automationGranted: automationGranted && issue != .automation)
+            accessibilityGranted: issue != .accessibility,
+            automationGranted: issue == .automation ? false : automationGranted)
     }
 
     func trigger() async throws {
@@ -126,7 +129,7 @@ enum SystemMemoryPanelCheck {
                 let panel = SystemMemoryPanel(operations: denied, recovery: recovery)
                 let opened = try await panel.show(requestPermission: requestPermission)
                 precondition(!opened && panel.permissionIssue == issue)
-                precondition(denied.permissionRequests == [requestPermission])
+                precondition(denied.permissionRequests == [.userAction(requestPermission: requestPermission)])
                 precondition(!denied.triggered && denied.writes.isEmpty)
                 let pending = try recovery.load()
                 precondition(pending == nil)
@@ -158,10 +161,21 @@ enum SystemMemoryPanelCheck {
         let permissions = SystemMemoryPanel(operations: permissionOperations, recovery: recovery)
         await permissions.refreshPermissions()
         precondition(permissions.permissionIssue == .accessibility)
-        precondition(permissionOperations.permissionRequests == [false] && permissionOperations.writes.isEmpty)
+        precondition(permissionOperations.permissionRequests == [.background] && permissionOperations.writes.isEmpty)
         permissionOperations.issue = nil
         await permissions.refreshPermissions()
         precondition(permissions.permissionIssue == nil && !permissionOperations.triggered)
+        permissionOperations.automationGranted = nil
+        await permissions.refreshPermissions()
+        guard case .automationUnchecked = permissions.permissionStatus else {
+            preconditionFailure("An idle target must leave automation unchecked")
+        }
+        precondition(permissions.automationGranted == nil && permissions.permissionError == nil)
+        precondition(permissionOperations.permissionRequests == [.background, .background, .background])
+        permissionOperations.automationGranted = true
+        let openedAfterIdle = try await permissions.show(requestPermission: false)
+        precondition(openedAfterIdle && permissionOperations.triggered && permissions.automationGranted == true)
+        precondition(permissionOperations.permissionRequests.last == .userAction(requestPermission: false))
 
         let automationOperations = FakePanelOperations(original: nil)
         automationOperations.issue = .accessibility
@@ -174,7 +188,7 @@ enum SystemMemoryPanelCheck {
         automationOperations.automationGranted = true
         try await automation.requestAutomationPermission()
         precondition(automation.permissionIssue == .accessibility && automation.automationGranted == true)
-        precondition(automationOperations.permissionRequests == [false, true])
+        precondition(automationOperations.permissionRequests == [.background, .userAction(requestPermission: true)])
         precondition(automationOperations.writes.isEmpty && !automationOperations.triggered)
         automationOperations.suspendsManualRequest = true
         let manualRequest = Task { try await automation.requestAutomationPermission() }
@@ -262,7 +276,9 @@ enum SystemMemoryPanelCheck {
             let opened = try await opening.value
             precondition(opened == !quitWhileWaiting && !panel.isOpening)
             precondition(operations.triggered == !quitWhileWaiting)
-            precondition(operations.permissionRequests == (quitWhileWaiting ? [false] : [false, true]))
+            precondition(
+                operations.permissionRequests
+                    == (quitWhileWaiting ? [.background] : [.background, .userAction(requestPermission: true)]))
             precondition(replies == (quitWhileWaiting ? 1 : 0))
         }
 
@@ -312,7 +328,7 @@ enum SystemMemoryPanelCheck {
             let opened = try await panel.show(requestPermission: true)
             precondition(!opened, "Manual authorization must exclude a simultaneous memory opening")
             precondition(panel.isCheckingPermissions && !panel.isOpening)
-            precondition(operations.permissionRequests == [true])
+            precondition(operations.permissionRequests == [.userAction(requestPermission: true)])
             precondition(operations.writes.isEmpty && !operations.triggered)
             operations.permissionsFail = fails
             operations.permissionContinuation?.resume()

@@ -60,9 +60,8 @@ actor FinderMoveRunner {
 
     init(
         accessibilityGranted: @escaping @Sendable () -> Bool = { AXIsProcessTrusted() },
-        automationGranted: @escaping @Sendable (AutomationTarget) async throws -> Bool = {
-            try await AutomationPermissionProbe.shared.granted($0, requestPermission: false)
-        },
+        automationGranted: @escaping @Sendable (AutomationTarget) async throws -> Bool = FinderMoveRunner
+            .defaultAutomationGranted,
         run: @escaping @Sendable ([String]) async throws -> String = { arguments in
             try await CommandRunner.run("/usr/bin/osascript", arguments: arguments)
         }
@@ -70,6 +69,13 @@ actor FinderMoveRunner {
         self.accessibilityGranted = accessibilityGranted
         self.run = run
         self.automationGranted = automationGranted
+    }
+
+    private static func defaultAutomationGranted(_ target: AutomationTarget) async throws -> Bool {
+        if target == .systemEvents {
+            return try await AutomationPermissionProbe.shared.systemEventsGrantedForAction(requestPermission: false)
+        }
+        return try await AutomationPermissionProbe.shared.granted(target, requestPermission: false)
     }
 
     func move(_ plan: FinderMovePlan) async throws {
