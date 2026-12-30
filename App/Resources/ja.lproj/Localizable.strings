@@ -138,12 +138,10 @@
 "onboarding.finder.help" = "Finder のコンテキストメニューに追加する操作を選びます。後で Buckle のメニューバーアイコンから変更できます。";
 "onboarding.preferences.title" = "最後にいくつか設定";
 "onboarding.preferences.help" = "Buckle の起動方法とアップデートの確認方法を選びます。変更はすぐに反映されます。";
-"onboarding.menu.help" = "Buckle はメニューバーに常駐します。このウインドウを閉じても動作し続けます。必要なときはメニューバーから設定を開けます。";
 "onboarding.next" = "続ける";
 "onboarding.start" = "設定を始める";
 "onboarding.back" = "戻る";
 "onboarding.finish" = "Buckle を使い始める";
-"onboarding.updates.disabled" = "このビルドではアップデートを確認できません。";
 "login.pending" = "システム設定での承認を待っています。";
 "onboarding.complete.title" = "設定が完了しました";
 "onboarding.complete.help" = "選択内容を保存しました。Buckle のメニューを開いて使い始めましょう。設定はいつでも変更できます。";
@@ -175,3 +173,7 @@
 "settings.window.title" = "Buckle 設定";
 "update.autoInstall.title" = "アップデートを自動的にインストール";
 "update.autoInstall.help" = "ダウンロード完了後にバックグラウンドで自動的にインストールします";
+"onboarding.permissions.accessibility.detail" = "Dock の中クリック終了、Finder のファイル移動、システムメモリウインドウに使います。";
+"onboarding.permissions.finderExtension.detail" = "Finder の右クリックメニューに AirDrop、ターミナルで開く、パスをコピーなどを追加します。";
+"onboarding.permissions.systemEvents.detail" = "Finder の移動ショートカットの実行とシステムメモリウインドウの表示に使います。";
+"onboarding.permissions.finderAutomation.detail" = "Finder でファイルを移動する前に移動先フォルダを確認します。";

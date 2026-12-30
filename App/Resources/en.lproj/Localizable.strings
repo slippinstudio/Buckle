@@ -138,12 +138,10 @@
 "onboarding.finder.help" = "Choose the actions you want in Finder’s context menu. You can change them later from Buckle’s menu bar icon.";
 "onboarding.preferences.title" = "A Few Finishing Touches";
 "onboarding.preferences.help" = "Choose how Buckle starts and checks for updates. Your changes take effect immediately.";
-"onboarding.menu.help" = "Buckle lives in the menu bar. Closing this window keeps it running. Open Settings there whenever you need it.";
 "onboarding.next" = "Continue";
 "onboarding.start" = "Start Setup";
 "onboarding.back" = "Back";
 "onboarding.finish" = "Start Using Buckle";
-"onboarding.updates.disabled" = "Update checks are unavailable in this build.";
 "login.pending" = "Waiting for approval in System Settings.";
 "onboarding.complete.title" = "Setup Complete";
 "onboarding.complete.help" = "Your choices have been saved. Open Buckle’s menu to start using it or change settings at any time.";
@@ -175,3 +173,7 @@
 "settings.window.title" = "Buckle Settings";
 "update.autoInstall.title" = "Automatically install updates";
 "update.autoInstall.help" = "Install downloaded updates automatically in the background";
+"onboarding.permissions.accessibility.detail" = "Supports middle-click Dock quitting, Finder file moves, and the system memory window.";
+"onboarding.permissions.finderExtension.detail" = "Adds AirDrop, Open in Terminal, Copy Path, and more to Finder’s context menu.";
+"onboarding.permissions.systemEvents.detail" = "Triggers Finder’s native move shortcut and opens the system memory window.";
+"onboarding.permissions.finderAutomation.detail" = "Confirms the destination folder before moving files in Finder.";

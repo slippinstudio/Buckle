@@ -138,12 +138,10 @@
 "onboarding.finder.help" = "選擇要加入 Finder 快顯選單的操作。之後可透過 Buckle 的選單列圖示修改。";
 "onboarding.preferences.title" = "再做幾項小設定";
 "onboarding.preferences.help" = "選擇 Buckle 的啟動方式和更新檢查偏好。變更立即生效。";
-"onboarding.menu.help" = "Buckle 常駐選單列。關閉此視窗後仍會繼續執行，需要時可從選單列開啟設定。";
 "onboarding.next" = "繼續";
 "onboarding.start" = "開始設定";
 "onboarding.back" = "返回";
 "onboarding.finish" = "開始使用 Buckle";
-"onboarding.updates.disabled" = "此版本不支援檢查更新。";
 "login.pending" = "等待在系統設定中核准。";
 "onboarding.complete.title" = "設定完成";
 "onboarding.complete.help" = "你的選擇已儲存。點擊「開始使用」開啟 Buckle 選單，之後也可隨時從這裡修改設定。";
@@ -175,3 +173,7 @@
 "settings.window.title" = "Buckle 設定";
 "update.autoInstall.title" = "自動安裝更新";
 "update.autoInstall.help" = "下載完成後在背景自動靜默安裝更新";
+"onboarding.permissions.accessibility.detail" = "用於按中鍵結束 Dock 中的應用程式、Finder 搬移檔案與系統記憶體視窗。";
+"onboarding.permissions.finderExtension.detail" = "在 Finder 右鍵選單顯示 AirDrop、在終端機中打開、拷貝路徑等操作。";
+"onboarding.permissions.systemEvents.detail" = "用於觸發 Finder 原生搬移快捷鍵及開啟系統記憶體視窗。";
+"onboarding.permissions.finderAutomation.detail" = "用於在 Finder 搬移檔案前確認目前視窗與目標檔案夾。";

@@ -62,13 +62,16 @@ final class ApplicationSettingsViewController: NSViewController {
     var onChange: (() -> Void)?
     var onPreferredHeightChanged: ((CGFloat) -> Void)?
     private var loginStatus: SMAppService.Status
+    private var isRequestingSystemEventsAutomation = false
     private(set) var selectedCategory = Category.general
 
     init(
         memoryPanel: SystemMemoryPanel, finder: FinderExtensionController,
         updates: ApplicationUpdateController, lifecycle: ApplicationLifecycle,
         languagePreferences: ApplicationLanguagePreferences = ApplicationLanguagePreferences(),
-        permissionGuidance: PermissionGuidance = PermissionGuidance(),
+        permissionGuidance: PermissionGuidance = PermissionGuidance(accessibilityGranted: {
+            AccessibilityTrust.isTrusted()
+        }),
         finderAutomation: FinderAutomationPermission = FinderAutomationPermission(),
         mouseResetPreferences: MouseResetPreferences = MouseResetPreferences(),
         dock: DockMiddleClickController? = nil,
@@ -141,6 +144,24 @@ final class ApplicationSettingsViewController: NSViewController {
         observeState()
     }
 
+    override func viewWillDisappear() {
+        super.viewWillDisappear()
+        invalidateGuidanceSession()
+    }
+
+    func invalidateGuidanceSession() {
+        permissionGuidance.invalidateSession(for: .settings)
+    }
+
+    private func beginGuidanceSession() -> PermissionGuidanceRequestToken {
+        permissionGuidance.beginRequest(for: .settings)
+    }
+
+    private func isGuidanceSessionValid(_ token: PermissionGuidanceRequestToken, requiresVisibleWindow: Bool) -> Bool {
+        guard permissionGuidance.isRequestValid(token), !lifecycle.terminationRequested else { return false }
+        return !requiresVisibleWindow || view.window?.isVisible == true
+    }
+
     func selectCategory(_ category: Category) {
         selectedCategory = category
         if isViewLoaded { showCategory() }
@@ -158,6 +179,7 @@ final class ApplicationSettingsViewController: NSViewController {
             _ = dock.status
             _ = lifecycle.terminationRequested
             _ = lifecycle.isActive(.mouseReset)
+            _ = lifecycle.isActive(.finderPermissions)
             _ = memoryPanel.permissionStatus
             _ = memoryPanel.error
             _ = memoryPanel.isOpening
@@ -169,6 +191,7 @@ final class ApplicationSettingsViewController: NSViewController {
             _ = finder.newTextFileAuthorizationError
             _ = finder.actionAuthorizationError
             _ = finder.isBusy
+            _ = finder.isEnabling
             _ = updates.canCheck
             _ = updates.checkSchedule
             _ = updates.automaticallyInstallsUpdates
@@ -435,71 +458,6 @@ final class ApplicationSettingsViewController: NSViewController {
         return rows
     }
 
-    func onboardingRows(for step: OnboardingStep) -> [NSView] {
-        switch step {
-        case .welcome, .complete: return []
-        case .permissions:
-            var rows =
-                permissionRows() + [
-                    settingRow(localized("settings.finder.actions"), control: finderPermissionControl())
-                ]
-            if let error = memoryPanel.permissionError { rows.append(noticeRow(error, color: .systemRed)) }
-            if case .failed(let message) = finderAutomation.state {
-                rows.append(noticeRow(message, color: .systemRed))
-            }
-            if let message = finderStatusMessage { rows.append(noticeRow(message, color: .systemRed)) }
-            return rows
-        case .finder:
-            var rows: [NSView] = []
-            if let configuration = finder.configuration {
-                for action in FinderAction.allCases {
-                    let key: String
-                    switch action {
-                    case .airDrop: key = "finder.airdrop.toggle"
-                    case .terminal: key = "finder.terminal.toggle"
-                    case .copyPath: key = "finder.copyPath.toggle"
-                    case .move: key = "finder.move.toggle"
-                    case .newTextFile: key = "finder.newTextFile.toggle"
-                    }
-                    let control = toggle(
-                        localized(key), enabled: configuration.isEnabled(action),
-                        action: #selector(changeOnboardingFinder(_:)),
-                        available: !finder.isBusy && !lifecycle.terminationRequested)
-                    control.identifier = NSUserInterfaceItemIdentifier(action.rawValue)
-                    rows.append(settingRow(localized(key), control: control))
-                }
-            } else {
-                rows.append(settingRow(localized("settings.finder.actions"), control: finderPermissionControl()))
-                if let message = finderStatusMessage { rows.append(noticeRow(message, color: .systemRed)) }
-            }
-            if let message = finder.actionAuthorizationError { rows.append(noticeRow(message, color: .systemRed)) }
-            if let message = finder.newTextFileAuthorizationError {
-                rows.append(noticeRow(message, color: .systemRed))
-            }
-            return rows
-        case .preferences:
-            var rows = startupRows() + updateRows()
-            if case .disabled = updates.state { rows.append(noticeRow(localized("onboarding.updates.disabled"))) }
-            rows.append(noticeRow(localized("onboarding.menu.help")))
-            return rows
-        }
-    }
-
-    @objc private func changeOnboardingFinder(_ sender: NSSwitch) {
-        guard !lifecycle.terminationRequested else { return }
-        guard let identifier = sender.identifier, let action = FinderAction(rawValue: identifier.rawValue) else {
-            preconditionFailure("Onboarding switches must identify a Finder action")
-        }
-        let sourceWindow = sender.window
-        do {
-            try finder.setEnabled(sender.state == .on, for: action)
-            refresh()
-        } catch {
-            refresh()
-            present(error, in: sourceWindow)
-        }
-    }
-
     private func permissionRows() -> [NSView] {
         let accessibilityStatus: PermissionGuidance.Status
         let automationStatus: PermissionGuidance.Status
@@ -523,14 +481,20 @@ final class ApplicationSettingsViewController: NSViewController {
             accessibilityStatus = .unknown
             automationStatus = .unknown
         }
-        let automationState =
-            memoryPanel.automationGranted.map {
-                $0 ? PermissionGuidance.Status.granted : .notGranted
-            } ?? automationStatus
+        let automationState: PermissionGuidance.Status =
+            if isRequestingSystemEventsAutomation {
+                .checking
+            } else {
+                memoryPanel.automationGranted.map {
+                    $0 ? PermissionGuidance.Status.granted : .notGranted
+                } ?? automationStatus
+            }
         return [
             settingRow(
                 permissionGuidance.accessibilityTitle,
-                control: permissionControl(status: accessibilityStatus, action: #selector(openAccessibility(_:)))),
+                control: permissionControl(
+                    status: accessibilityStatus,
+                    action: #selector(openAccessibility(_:)))),
             settingRow(
                 localized("permissions.systemEvents.title"),
                 control: permissionControl(status: automationState, action: #selector(openAutomation(_:)))),
@@ -573,18 +537,21 @@ final class ApplicationSettingsViewController: NSViewController {
     }
 
     private var finderAutomationStatus: PermissionGuidance.Status {
+        if lifecycle.isActive(.finderPermissions) { return .checking }
         switch finderAutomation.state {
-        case .unchecked: .unknown
-        case .checking: .checking
-        case .granted: .granted
-        case .required: .notGranted
-        case .failed: .unknown
+        case .unchecked: return .unknown
+        case .checking: return .checking
+        case .granted: return .granted
+        case .required: return .notGranted
+        case .failed: return .unknown
         }
     }
 
-    private func permissionControl(status: PermissionGuidance.Status, action: Selector) -> NSView {
+    private func permissionControl(
+        status: PermissionGuidance.Status, action: Selector, actionTitle: String? = nil
+    ) -> NSView {
         let control = button("", action: action)
-        permissionGuidance.configure(control, status: status)
+        permissionGuidance.configure(control, status: status, actionTitle: actionTitle)
         if case .granted = status { return grantedStatus(control.title) }
         if case .notGranted = status {
             control.bezelColor = .controlAccentColor
@@ -632,8 +599,8 @@ final class ApplicationSettingsViewController: NSViewController {
         return status
     }
 
-    func refreshPermissionStatus(forOnboarding: Bool = false) {
-        guard selectedCategory == .permissions || forOnboarding, !lifecycle.terminationRequested else { return }
+    func refreshPermissionStatus() {
+        guard selectedCategory == .permissions, !lifecycle.terminationRequested else { return }
         Task {
             await memoryPanel.refreshPermissions()
             guard !lifecycle.terminationRequested else { return }
@@ -879,7 +846,10 @@ final class ApplicationSettingsViewController: NSViewController {
     func requestPermission(_ requirement: PermissionRequirement, from view: NSView) {
         guard !lifecycle.terminationRequested else { return }
         switch requirement {
-        case .accessibility: permissionGuidance.showAccessibility(from: view)
+        case .accessibility:
+            permissionGuidance.showAccessibility(owner: .settings) { [weak self] in
+                self?.handlePermissionGranted()
+            }
         case .automation(.finder): openFinderAutomation(view)
         case .automation(.systemEvents): openAutomation(view)
         }
@@ -887,37 +857,88 @@ final class ApplicationSettingsViewController: NSViewController {
 
     @objc private func openAccessibility(_ sender: NSButton) {
         guard !lifecycle.terminationRequested else { return }
-        permissionGuidance.showAccessibility(from: sender)
+        permissionGuidance.showAccessibility(owner: .settings) { [weak self] in
+            self?.handlePermissionGranted()
+        }
     }
     @objc private func openAutomation(_ sender: NSView) {
+        guard !lifecycle.terminationRequested, !isRequestingSystemEventsAutomation,
+            !memoryPanel.isOpening, !memoryPanel.isCheckingPermissions
+        else { return }
+        isRequestingSystemEventsAutomation = true
         let sourceWindow = sender.window
-        permissionGuidance.close()
-        Task {
+        let requiresVisibleWindow = view.window != nil && sender.window === view.window
+        let sessionToken = beginGuidanceSession()
+        permissionGuidance.close(for: .settings)
+        if selectedCategory == .permissions, isViewLoaded {
+            showCategory()
+        }
+        Task { [weak self] in
+            guard let self else { return }
+            defer {
+                self.isRequestingSystemEventsAutomation = false
+                if self.selectedCategory == .permissions, self.isViewLoaded {
+                    self.showCategory()
+                }
+            }
             do {
-                try await memoryPanel.requestAutomationPermission()
-                guard !lifecycle.terminationRequested else { return }
-                if memoryPanel.automationGranted == false { permissionGuidance.showAutomation() }
+                try await self.memoryPanel.requestAutomationPermission()
+                self.isRequestingSystemEventsAutomation = false
+                guard self.isGuidanceSessionValid(sessionToken, requiresVisibleWindow: requiresVisibleWindow) else {
+                    return
+                }
+                if self.memoryPanel.automationGranted == false {
+                    self.permissionGuidance.showAutomation(
+                        targetBundleIdentifier: AutomationTarget.systemEvents.rawValue,
+                        targetAppName: AutomationTarget.systemEvents.targetAppName,
+                        owner: .settings,
+                        knownDenied: true
+                    ) { [weak self] in
+                        self?.handlePermissionGranted()
+                    }
+                }
             } catch CocoaError.userCancelled {
                 return
             } catch {
-                guard !lifecycle.terminationRequested else { return }
-                present(error, in: sourceWindow)
+                self.isRequestingSystemEventsAutomation = false
+                if self.selectedCategory == .permissions, self.isViewLoaded {
+                    self.showCategory()
+                }
+                guard self.isGuidanceSessionValid(sessionToken, requiresVisibleWindow: requiresVisibleWindow) else {
+                    return
+                }
+                self.present(error, in: sourceWindow)
             }
         }
     }
     @objc private func openFinderAutomation(_ sender: NSView) {
+        guard lifecycle.begin(.finderPermissions) else { return }
         let sourceWindow = sender.window
-        permissionGuidance.close()
-        Task {
-            guard lifecycle.begin(.finderPermissions) else { return }
+        let requiresVisibleWindow = view.window != nil && sender.window === view.window
+        let sessionToken = beginGuidanceSession()
+        permissionGuidance.close(for: .settings)
+        Task { [weak self, lifecycle] in
             defer { lifecycle.end(.finderPermissions) }
+            guard let self else { return }
             do {
-                try await finderAutomation.request()
-                guard !lifecycle.terminationRequested else { return }
-                if finderAutomation.state == .required { permissionGuidance.showAutomation() }
+                try await self.finderAutomation.request()
+                guard self.isGuidanceSessionValid(sessionToken, requiresVisibleWindow: requiresVisibleWindow) else {
+                    return
+                }
+                if self.finderAutomation.state == .required {
+                    self.permissionGuidance.showAutomation(
+                        targetBundleIdentifier: AutomationTarget.finder.rawValue,
+                        targetAppName: AutomationTarget.finder.targetAppName,
+                        owner: .settings
+                    ) { [weak self] in
+                        self?.handlePermissionGranted()
+                    }
+                }
             } catch {
-                guard lifecycle.shouldPresentUserActionError(error) else { return }
-                present(error, in: sourceWindow)
+                guard self.lifecycle.shouldPresentUserActionError(error),
+                    self.isGuidanceSessionValid(sessionToken, requiresVisibleWindow: requiresVisibleWindow)
+                else { return }
+                self.present(error, in: sourceWindow)
             }
         }
     }
@@ -927,11 +948,36 @@ final class ApplicationSettingsViewController: NSViewController {
         finder.showApplication()
     }
     @objc private func enableFinder() {
+        guard !lifecycle.terminationRequested, let enableTask = finder.startEnabling() else { return }
+        let requiresVisibleWindow = view.window?.isVisible == true
+        let sessionToken = beginGuidanceSession()
+        permissionGuidance.close(for: .settings)
+        Task { [weak self] in
+            await enableTask.value
+            guard let self, self.isGuidanceSessionValid(sessionToken, requiresVisibleWindow: requiresVisibleWindow)
+            else {
+                return
+            }
+            switch self.finder.state {
+            case .disabled, .unregistered:
+                self.permissionGuidance.showFinderExtension(owner: .settings) { [weak self] in
+                    self?.handlePermissionGranted()
+                }
+            default:
+                break
+            }
+        }
+    }
+
+    private func handlePermissionGranted() {
+        guard !lifecycle.terminationRequested else { return }
+        dock.refresh()
         Task {
+            await memoryPanel.refreshPermissions()
             guard !lifecycle.terminationRequested else { return }
-            await finder.enable()
+            await finderAutomation.refresh()
             guard !lifecycle.terminationRequested else { return }
-            if case .disabled = finder.state { finder.openSettings() }
+            await finder.refresh()
         }
     }
     @objc private func checkFinder() {

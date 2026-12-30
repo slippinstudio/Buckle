@@ -2,21 +2,27 @@ import AppKit
 import BucklePermissionSupport
 
 @MainActor
-final class ApplicationSettingsWindowController: NSWindowController, NSToolbarDelegate {
+final class ApplicationSettingsWindowController: NSWindowController, NSToolbarDelegate, NSWindowDelegate {
     private static let contentWidth: CGFloat = 400
     private static let minimumContentHeight: CGFloat = 450
     private let settingsViewController: ApplicationSettingsViewController
+    private let permissionGuidance: PermissionGuidance
     private let settingsToolbar = NSToolbar(identifier: "application-settings")
     private var lastFittingHeight: CGFloat = minimumContentHeight
 
     init(
         memoryPanel: SystemMemoryPanel, finder: FinderExtensionController,
         updates: ApplicationUpdateController, lifecycle: ApplicationLifecycle,
-        permissionGuidance: PermissionGuidance = PermissionGuidance(), dock: DockMiddleClickController? = nil
+        permissionGuidance: PermissionGuidance = PermissionGuidance(accessibilityGranted: {
+            AccessibilityTrust.isTrusted()
+        }),
+        finderAutomation: FinderAutomationPermission = FinderAutomationPermission(),
+        dock: DockMiddleClickController? = nil
     ) {
+        self.permissionGuidance = permissionGuidance
         settingsViewController = ApplicationSettingsViewController(
             memoryPanel: memoryPanel, finder: finder, updates: updates, lifecycle: lifecycle,
-            permissionGuidance: permissionGuidance, dock: dock
+            permissionGuidance: permissionGuidance, finderAutomation: finderAutomation, dock: dock
         )
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 400, height: 450),
@@ -31,6 +37,7 @@ final class ApplicationSettingsWindowController: NSWindowController, NSToolbarDe
         window.standardWindowButton(.miniaturizeButton)?.isHidden = true
         window.standardWindowButton(.zoomButton)?.isHidden = true
         super.init(window: window)
+        window.delegate = self
         shouldCascadeWindows = false
         settingsToolbar.delegate = self
         settingsToolbar.displayMode = .iconAndLabel
@@ -133,13 +140,8 @@ final class ApplicationSettingsWindowController: NSWindowController, NSToolbarDe
         set { settingsViewController.onChange = newValue }
     }
 
-    func onboardingRows(for step: OnboardingStep) -> [NSView] {
-        settingsViewController.loadViewIfNeeded()
-        return settingsViewController.onboardingRows(for: step)
-    }
-
-    func refreshOnboardingPermissions() {
-        settingsViewController.refreshPermissionStatus(forOnboarding: true)
+    func windowWillClose(_ notification: Notification) {
+        settingsViewController.invalidateGuidanceSession()
     }
 
     func refresh() {

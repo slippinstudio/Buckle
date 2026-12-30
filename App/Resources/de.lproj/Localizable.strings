@@ -138,12 +138,10 @@
 "onboarding.finder.help" = "Wähle die Aktionen für das Finder-Kontextmenü. Du kannst sie später über das Buckle-Symbol in der Menüleiste ändern.";
 "onboarding.preferences.title" = "Noch ein paar Einstellungen";
 "onboarding.preferences.help" = "Wähle, wie Buckle startet und nach Updates sucht. Änderungen werden sofort wirksam.";
-"onboarding.menu.help" = "Buckle läuft in der Menüleiste. Wenn du dieses Fenster schließt, läuft die App weiter. Die Einstellungen kannst du jederzeit dort öffnen.";
 "onboarding.next" = "Weiter";
 "onboarding.start" = "Einrichtung starten";
 "onboarding.back" = "Zurück";
 "onboarding.finish" = "Buckle verwenden";
-"onboarding.updates.disabled" = "In diesem Build ist die Suche nach Updates nicht verfügbar.";
 "login.pending" = "Wartet auf Genehmigung in den Systemeinstellungen.";
 "onboarding.complete.title" = "Einrichtung abgeschlossen";
 "onboarding.complete.help" = "Deine Auswahl wurde gespeichert. Öffne das Buckle-Menü, um loszulegen oder jederzeit Einstellungen zu ändern.";
@@ -175,3 +173,7 @@
 "settings.window.title" = "Buckle-Einstellungen";
 "update.autoInstall.title" = "Updates automatisch installieren";
 "update.autoInstall.help" = "Geladene Updates automatisch im Hintergrund installieren";
+"onboarding.permissions.accessibility.detail" = "Ermöglicht das Beenden per Mittelklick im Dock, das Bewegen im Finder und das Speicherfenster.";
+"onboarding.permissions.finderExtension.detail" = "Fügt AirDrop, Im Terminal öffnen, Pfad kopieren und mehr zum Finder-Kontextmenü hinzu.";
+"onboarding.permissions.systemEvents.detail" = "Löst den nativen Finder-Kurzbefehl zum Bewegen aus und öffnet das Speicherfenster.";
+"onboarding.permissions.finderAutomation.detail" = "Bestätigt den Zielordner, bevor Dateien im Finder bewegt werden.";

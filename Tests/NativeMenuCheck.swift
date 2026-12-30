@@ -1,4 +1,5 @@
 import AppKit
+import BucklePermissionSupport
 import ServiceManagement
 
 @main
@@ -24,6 +25,10 @@ enum NativeMenuCheck {
         try await verifyFinderSaveFailure(in: directory.appendingPathComponent("read-only"))
         try await verifyActionKeyIsolation(in: directory.appendingPathComponent("damaged-action-key"))
         try await verifyOnboardingFailureRouting(in: directory.appendingPathComponent("onboarding-errors"))
+        try await verifyOnboardingPermissionMappingAndCallbacks(
+            in: directory.appendingPathComponent("onboarding-permissions"))
+        try await verifyReentrancyAndRefreshGuards(
+            in: directory.appendingPathComponent("reentrancy-guards"))
         verifyOnboardingTerminationRecovery()
         verifyLoginItemNotFoundRecovery(finder: FinderExtensionController(configurationStore: { store }))
         await verifySettingsRows(finder: FinderExtensionController(configurationStore: { store }))
@@ -275,72 +280,893 @@ enum NativeMenuCheck {
     @MainActor private static func verifyOnboardingFailureRouting(in directory: URL) async throws {
         let store = FinderConfigurationStore(directory: directory)
         try store.save(.initial)
-        let finder = FinderExtensionController(configurationStore: { store })
+        let finder = FinderExtensionController(configurationStore: { store }, stateReader: { .disabled })
         await finder.refresh()
         let lifecycle = ApplicationLifecycle()
         let panel = SystemMemoryPanel(operations: MenuCheckPanelOperations(), lifecycle: lifecycle)
+        let finderAutomation = FinderAutomationPermission(query: { _ in false })
+        let dockSuite = "Buckle.NativeMenuCheck.OnboardingDock.\(UUID().uuidString)"
+        guard let dockDefaults = UserDefaults(suiteName: dockSuite) else {
+            preconditionFailure("Cannot create isolated Dock preferences")
+        }
+        defer { dockDefaults.removePersistentDomain(forName: dockSuite) }
+        let dock = DockMiddleClickController(
+            lifecycle: lifecycle, defaults: dockDefaults, accessibilityGranted: { false })
+        let guidance = PermissionGuidance(accessibilityGranted: { false })
         var errorWindows: [NSWindow?] = []
-        let settings = ApplicationSettingsViewController(
-            memoryPanel: panel, finder: finder, updates: ApplicationUpdateController(), lifecycle: lifecycle,
-            presentError: { _, window in errorWindows.append(window) })
-        let settingsHost = NSWindow(contentViewController: settings)
         let guide = OnboardingWindowController(
-            lifecycle: lifecycle, rows: { settings.onboardingRows(for: $0) },
-            didChangeStep: { _ in }, didDismiss: {}, didComplete: {})
-        guide.advance()
-        guide.advance()
-        guard let guideContent = guide.window?.contentView,
-            let control = descendants(of: guideContent).compactMap({ $0 as? NSSwitch }).first
-        else { preconditionFailure("The guide must expose the saved Finder configuration") }
-        precondition(control.window === guide.window && settings.view.window === settingsHost)
-        // Rendering can detach the sender before an error is presented.
-        settings.onChange = { control.removeFromSuperview() }
+            lifecycle: lifecycle,
+            memoryPanel: panel,
+            finderAutomation: finderAutomation,
+            finder: finder,
+            updates: ApplicationUpdateController(),
+            dock: dock,
+            permissionGuidance: guidance,
+            presentError: { _, window in errorWindows.append(window) },
+            didDismiss: {},
+            didComplete: {})
+
+        let initialSteps = guide.currentSteps
+        precondition(initialSteps.count == 5, "Onboarding must follow the 5-step OnboardKit flow")
+        guard case .welcome = initialSteps[0].kind,
+            case .permissions(let permissions) = initialSteps[1].kind,
+            case .preferences(let features) = initialSteps[2].kind,
+            case .preferences(let general) = initialSteps[3].kind,
+            case .complete = initialSteps[4].kind
+        else { preconditionFailure("Unexpected 5-step onboarding structure") }
+        precondition(permissions.allowsContinueWithoutRequired)
+        precondition(
+            permissions.items.map(\.id) == [
+                "accessibility", "finderExtension", "systemEventsAutomation", "finderAutomation",
+            ])
+        precondition(permissions.items[0].isRequired && permissions.items.dropFirst().allSatisfy { !$0.isRequired })
+        precondition(
+            permissions.items[0].actionTitle == nil,
+            "Accessibility row must use the concise default grant label instead of a long custom override")
+        precondition(features.items.count == FinderAction.allCases.count)
+        precondition(general.items.map(\.id) == ["launchAtLogin", "language"])
+
+        // Toggle persistence failure must reconcile state and attach errors to the onboarding window.
         try Data("invalid json".utf8).write(to: directory.appendingPathComponent("menus.json"))
-        control.state = .on
-        control.sendAction(control.action, to: control.target)
-        precondition(control.window == nil)
+        guard case .toggle(_, _, _, _, _, let toggleAction) = features.items[0] else {
+            preconditionFailure("Feature step must expose Finder toggle items")
+        }
+        toggleAction(true)
         precondition(
             errorWindows.count == 1 && errorWindows[0] === guide.window,
-            "Save failures must remain attached to their originating guide, even after refresh")
+            "Save failures must remain attached to the onboarding window")
         await finder.refresh()
-        let invalidViews = settings.onboardingRows(for: .finder).flatMap { [$0] + descendants(of: $0) }
-        precondition(
-            invalidViews.compactMap { $0 as? NSButton }.contains {
-                $0.action == NSSelectorFromString("restoreFinder:")
-            }, "A damaged configuration must expose the existing restore action on the feature page")
-        precondition(
-            invalidViews.compactMap { ($0 as? NSTextField)?.stringValue }.contains {
-                $0.contains(localized("finder.configuration.invalid"))
-            }, "An unavailable configuration must explain why feature switches cannot be shown")
+        guard case .custom = guide.currentSteps[2].kind else {
+            preconditionFailure("A damaged Finder configuration must render a custom recovery view")
+        }
+        guard case .permissions(let invalidPermissions) = guide.currentSteps[1].kind,
+            let finderPermissionItem = invalidPermissions.items.first(where: { $0.id == "finderExtension" }),
+            finderPermissionItem.actionTitle == localized("finder.configuration.restore")
+        else {
+            preconditionFailure("A damaged Finder configuration must expose restore action in permissions")
+        }
         await finder.restoreConfiguration()
-        let restoredViews = settings.onboardingRows(for: .finder).flatMap { [$0] + descendants(of: $0) }
-        precondition(restoredViews.compactMap { $0 as? NSSwitch }.count == FinderAction.allCases.count)
+        guard case .preferences(let restoredFeatures) = guide.currentSteps[2].kind,
+            restoredFeatures.items.count == FinderAction.allCases.count
+        else { preconditionFailure("Restoring Finder configuration must restore feature switches") }
+
         let unreadableFinder = FinderExtensionController(configurationStore: { throw CocoaError(.fileReadNoPermission) }
         )
         await unreadableFinder.refresh()
-        let unreadableSettings = ApplicationSettingsViewController(
-            memoryPanel: panel, finder: unreadableFinder, updates: ApplicationUpdateController(), lifecycle: lifecycle)
-        let failedViews = unreadableSettings.onboardingRows(for: .finder).flatMap { [$0] + descendants(of: $0) }
+        let unreadableGuide = OnboardingWindowController(
+            lifecycle: lifecycle,
+            memoryPanel: panel,
+            finderAutomation: finderAutomation,
+            finder: unreadableFinder,
+            updates: ApplicationUpdateController(),
+            dock: dock,
+            permissionGuidance: guidance,
+            didDismiss: {},
+            didComplete: {})
+        guard case .custom = unreadableGuide.currentSteps[2].kind,
+            case .permissions(let failedPermissions) = unreadableGuide.currentSteps[1].kind,
+            let failedFinderItem = failedPermissions.items.first(where: { $0.id == "finderExtension" }),
+            failedFinderItem.actionTitle == localized("finder.retry")
+        else { preconditionFailure("Read failures must expose the retry recovery path") }
+
+        var showedApplicationCount = 0
+        let missingFinder = FinderExtensionController(
+            configurationStore: { store },
+            stateReader: { .missing },
+            showApplicationHandler: { showedApplicationCount += 1 })
+        await missingFinder.refresh()
+        let missingGuide = OnboardingWindowController(
+            lifecycle: lifecycle,
+            memoryPanel: panel,
+            finderAutomation: finderAutomation,
+            finder: missingFinder,
+            updates: ApplicationUpdateController(),
+            dock: dock,
+            permissionGuidance: guidance,
+            didDismiss: {},
+            didComplete: {})
+        guard case .permissions(let missingPermissions) = missingGuide.currentSteps[1].kind,
+            let missingFinderItem = missingPermissions.items.first(where: { $0.id == "finderExtension" })
+        else { preconditionFailure("Missing extension must still render Finder row in permissions") }
         precondition(
-            failedViews.compactMap { $0 as? NSButton }.contains {
-                $0.action == NSSelectorFromString("checkFinder")
-            }, "Read failures must expose the existing retry action")
+            missingFinderItem.status == .denied(localized("finder.install.help")),
+            "Missing extension must use a clickable status instead of buttonless .unavailable")
+        precondition(
+            missingFinderItem.actionTitle == localized("finder.show.app"),
+            "Missing extension must keep the Show App in Finder action title")
+        missingFinderItem.onRequest()
+        precondition(
+            showedApplicationCount == 1,
+            "Clicking the missing Finder extension row must invoke finder.showApplication()")
+        guard case .custom = missingGuide.currentSteps[2].kind else {
+            preconditionFailure("Missing extension must show the recovery view on the features step")
+        }
+    }
+
+    @MainActor private static func verifyOnboardingPermissionMappingAndCallbacks(in directory: URL) async throws {
+        let store = FinderConfigurationStore(directory: directory)
+        try store.save(.initial)
+        let finder = FinderExtensionController(configurationStore: { store })
+        await finder.refresh()
+        let lifecycle = ApplicationLifecycle()
+        let panelOperations = MenuCheckPanelOperations()
+        panelOperations.accessibilityGranted = true
+        panelOperations.automationGranted = false
+        let panel = SystemMemoryPanel(operations: panelOperations, lifecycle: lifecycle)
+        await panel.refreshPermissions()
+
+        let finderAnswer = MenuCheckFinderPermission()
+        let finderAutomation = FinderAutomationPermission(query: { request in
+            finderAnswer.requests.append(request)
+            if let error = finderAnswer.errorToThrow { throw error }
+            return finderAnswer.granted
+        })
+        let dockSuite = "Buckle.NativeMenuCheck.PermissionMappingDock.\(UUID().uuidString)"
+        guard let dockDefaults = UserDefaults(suiteName: dockSuite) else {
+            preconditionFailure("Cannot create isolated Dock preferences")
+        }
+        defer { dockDefaults.removePersistentDomain(forName: dockSuite) }
+        let dock = DockMiddleClickController(
+            lifecycle: lifecycle, defaults: dockDefaults, accessibilityGranted: { false })
+
+        var events: [String] = []
+        var openedGuides: [String] = []
+        var presentedErrors: [(NSError, NSWindow?)] = []
+        let guidance = PermissionGuidance(
+            accessibilityGranted: { false },
+            onOpenGuide: { permissionID, _, _ in openedGuides.append(permissionID) },
+            onCloseGuide: { events.append("guidanceClosed") })
+        let guide = OnboardingWindowController(
+            lifecycle: lifecycle,
+            memoryPanel: panel,
+            finderAutomation: finderAutomation,
+            finder: finder,
+            updates: ApplicationUpdateController(),
+            dock: dock,
+            permissionGuidance: guidance,
+            presentError: { error, window in presentedErrors.append((error as NSError, window)) },
+            didDismiss: { events.append("didDismiss") },
+            didComplete: { events.append("didComplete") })
+        let window = MenuCheckOnboardingWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 420, height: 520),
+            styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        guide.window = window
+        window.makeKeyAndOrderFront(nil)
+
+        // Unrequested / required automation must map to .notGranted rather than red .denied.
+        func permissionItems() -> [String: OnboardPermissionItem] {
+            guard case .permissions(let content) = guide.currentSteps[1].kind else {
+                preconditionFailure("Step 1 must be permissions")
+            }
+            return Dictionary(uniqueKeysWithValues: content.items.map { ($0.id, $0) })
+        }
+
+        var items = permissionItems()
+        precondition(items["systemEventsAutomation"]?.status == .notGranted)
+        precondition(items["finderAutomation"]?.status == .notGranted)
+
+        await finderAutomation.refresh()
+        precondition(finderAutomation.state == .required)
+        items = permissionItems()
+        precondition(
+            items["finderAutomation"]?.status == .notGranted,
+            "Required Finder automation must map to .notGranted, not .denied")
+
+        // Real probe failure must surface as .denied(message) only on the failing row, not on Accessibility.
+        let automationError = NSError(
+            domain: "Buckle.NativeMenuCheck", code: 99,
+            userInfo: [NSLocalizedDescriptionKey: "automation probe failed"])
+        panelOperations.errorToThrow = automationError
+        await panel.refreshPermissions()
+        panelOperations.errorToThrow = nil
+        finderAnswer.errorToThrow = automationError
+        await finderAutomation.refresh()
+        items = permissionItems()
+        let expectedAccessibilityStatus: OnboardPermissionStatus =
+            AccessibilityTrust.isTrusted() ? .granted : .notGranted
+        precondition(
+            items["accessibility"]?.status == expectedAccessibilityStatus,
+            "Accessibility row must not inherit automation probe failures")
+        precondition(items["systemEventsAutomation"]?.status == .denied("automation probe failed"))
+        precondition(items["finderAutomation"]?.status == .denied("automation probe failed"))
+
+        // Completion and dismissal callback order: close guidance -> didDismiss -> didComplete (completion only).
+        events.removeAll()
+        guidance.showAccessibility(owner: .onboarding)
+        events.removeAll()
+        guide.handleCompleted()
+        precondition(
+            events == ["guidanceClosed", "didDismiss", "didComplete"],
+            "Unexpected completion callback order: \(events)")
+
+        events.removeAll()
+        guidance.showAccessibility(owner: .onboarding)
+        events.removeAll()
+        guide.handleDismissed()
+        precondition(
+            events == ["guidanceClosed", "didDismiss"],
+            "Unexpected dismissal callback order: \(events)")
+
+        // Suspending or closing Onboarding while an async automation request is in flight must suppress guidance.
+        window.makeKeyAndOrderFront(nil)
+        openedGuides.removeAll()
+        panelOperations.accessibilityGranted = true
+        panelOperations.automationGranted = false
+        panelOperations.suspends = true
+        guard let systemEventsItem = permissionItems()["systemEventsAutomation"] else {
+            preconditionFailure("Missing systemEventsAutomation item")
+        }
+        systemEventsItem.onRequest()
+        while panelOperations.continuation == nil { await Task.yield() }
+        guide.suspend()
+        panelOperations.suspends = false
+        panelOperations.continuation?.resume()
+        panelOperations.continuation = nil
+        while panel.isCheckingPermissions { await Task.yield() }
+        await Task.yield()
+        precondition(
+            openedGuides.isEmpty,
+            "Stale onboarding async request must not open guidance after suspend")
+
+        // Invalidating Settings guidance session while an async automation request is in flight must suppress guidance.
+        var settingsOpenedGuides: [String] = []
+        let settingsGuidance = PermissionGuidance(
+            accessibilityGranted: { false },
+            onOpenGuide: { permissionID, _, _ in settingsOpenedGuides.append(permissionID) },
+            onCloseGuide: {})
+        let settings = ApplicationSettingsViewController(
+            memoryPanel: panel, finder: finder,
+            updates: ApplicationUpdateController(), lifecycle: lifecycle,
+            permissionGuidance: settingsGuidance, finderAutomation: finderAutomation)
+        panelOperations.suspends = true
+        settings.requestPermission(.automation(.systemEvents), from: NSView())
+        while panelOperations.continuation == nil { await Task.yield() }
+        settings.invalidateGuidanceSession()
+        panelOperations.suspends = false
+        panelOperations.continuation?.resume()
+        panelOperations.continuation = nil
+        while panel.isCheckingPermissions { await Task.yield() }
+        await Task.yield()
+        precondition(
+            settingsOpenedGuides.isEmpty,
+            "Stale settings async request must not open guidance after session invalidation")
+
+        // Repeated clicks on System Events automation must not cancel the in-flight request or swallow denial/errors.
+        window.makeKeyAndOrderFront(nil)
+        openedGuides.removeAll()
+        presentedErrors.removeAll()
+        panelOperations.errorToThrow = nil
+        panelOperations.accessibilityGranted = true
+        panelOperations.automationGranted = false
+        panelOperations.suspends = true
+        guard let repeatedDeniedItem = permissionItems()["systemEventsAutomation"] else {
+            preconditionFailure("Missing systemEventsAutomation item")
+        }
+        repeatedDeniedItem.onRequest()
+        precondition(
+            permissionItems()["systemEventsAutomation"]?.status == .checking,
+            "In-flight System Events request must mark the onboarding row as .checking")
+        // Synchronous double click before the Task starts, followed by an in-flight click while suspended.
+        repeatedDeniedItem.onRequest()
+        while panelOperations.continuation == nil { await Task.yield() }
+        precondition(
+            permissionItems()["systemEventsAutomation"]?.status == .checking,
+            "Suspended System Events request must keep the onboarding row disabled as .checking")
+        repeatedDeniedItem.onRequest()
+        panelOperations.suspends = false
+        panelOperations.continuation?.resume()
+        panelOperations.continuation = nil
+        while panel.isCheckingPermissions { await Task.yield() }
+        await Task.yield()
+        precondition(
+            openedGuides.count == 1 && openedGuides[0].contains("com.apple.systemevents"),
+            "Repeated clicks must not swallow System Events guidance after denial: \(openedGuides)")
+        precondition(presentedErrors.isEmpty)
+
+        // Repeated clicks when the in-flight request throws must still surface the real error.
+        openedGuides.removeAll()
+        presentedErrors.removeAll()
+        let requestFailure = NSError(
+            domain: "Buckle.NativeMenuCheck", code: 101,
+            userInfo: [NSLocalizedDescriptionKey: "system events launch failed"])
+        panelOperations.errorToThrow = requestFailure
+        panelOperations.suspends = true
+        guard let repeatedErrorItem = permissionItems()["systemEventsAutomation"] else {
+            preconditionFailure("Missing systemEventsAutomation item")
+        }
+        repeatedErrorItem.onRequest()
+        repeatedErrorItem.onRequest()
+        while panelOperations.continuation == nil { await Task.yield() }
+        repeatedErrorItem.onRequest()
+        panelOperations.suspends = false
+        panelOperations.continuation?.resume()
+        panelOperations.continuation = nil
+        while panel.isCheckingPermissions { await Task.yield() }
+        await Task.yield()
+        panelOperations.errorToThrow = nil
+        precondition(
+            presentedErrors.count == 1 && presentedErrors[0].0.code == requestFailure.code
+                && presentedErrors[0].1 === window,
+            "Repeated clicks must not swallow System Events request errors")
+
+        // Enabling Finder extension closes an open companion guide for the current host before async work starts.
+        var enableContinuation: CheckedContinuation<FinderExtensionController.State, Error>?
+        let asyncFinder = FinderExtensionController(
+            configurationStore: { store },
+            stateReader: { .disabled },
+            enableHandler: {
+                try await withCheckedThrowingContinuation { enableContinuation = $0 }
+            })
+        await asyncFinder.refresh()
+        events.removeAll()
+        openedGuides.removeAll()
+        let finderGuide = OnboardingWindowController(
+            lifecycle: lifecycle,
+            memoryPanel: panel,
+            finderAutomation: finderAutomation,
+            finder: asyncFinder,
+            updates: ApplicationUpdateController(),
+            dock: dock,
+            permissionGuidance: guidance,
+            didDismiss: {},
+            didComplete: {})
+        finderGuide.window = window
+        window.makeKeyAndOrderFront(nil)
+        guidance.showAccessibility(owner: .onboarding)
+        events.removeAll()
+        openedGuides.removeAll()
+        guard case .permissions(let finderPermissions) = finderGuide.currentSteps[1].kind,
+            let enableFinderItem = finderPermissions.items.first(where: { $0.id == "finderExtension" })
+        else { preconditionFailure("Missing finderExtension item") }
+        enableFinderItem.onRequest()
+        precondition(
+            events == ["guidanceClosed"],
+            "Onboarding Finder enable must close its open guidance before async enable completes")
+        while enableContinuation == nil { await Task.yield() }
+        enableContinuation?.resume(returning: .disabled)
+        enableContinuation = nil
+        while asyncFinder.isBusy { await Task.yield() }
+        await Task.yield()
+        precondition(
+            openedGuides.count == 1,
+            "Finder enable that stays disabled must open Finder extension guidance")
+
+        var settingsCloseEvents = 0
+        var settingsEnableContinuation: CheckedContinuation<FinderExtensionController.State, Error>?
+        let settingsAsyncFinder = FinderExtensionController(
+            configurationStore: { store },
+            stateReader: { .disabled },
+            enableHandler: {
+                try await withCheckedThrowingContinuation { settingsEnableContinuation = $0 }
+            })
+        await settingsAsyncFinder.refresh()
+        let settingsEnableGuidance = PermissionGuidance(
+            accessibilityGranted: { false },
+            onOpenGuide: { _, _, _ in },
+            onCloseGuide: { settingsCloseEvents += 1 })
+        let settingsForFinder = ApplicationSettingsViewController(
+            memoryPanel: panel, finder: settingsAsyncFinder,
+            updates: ApplicationUpdateController(), lifecycle: lifecycle,
+            permissionGuidance: settingsEnableGuidance, finderAutomation: finderAutomation)
+        settingsForFinder.selectCategory(.permissions)
+        settingsEnableGuidance.showAccessibility(owner: .settings)
+        settingsCloseEvents = 0
+        guard
+            let enableButton = descendants(of: settingsForFinder.view).compactMap({ $0 as? NSButton })
+                .first(where: { $0.action == NSSelectorFromString("enableFinder") })
+        else { preconditionFailure("Missing Settings enableFinder button") }
+        enableButton.performClick(nil)
+        precondition(
+            settingsCloseEvents == 1,
+            "Settings enableFinder must close its open guidance before async enable completes")
+        while settingsEnableContinuation == nil { await Task.yield() }
+        settingsEnableContinuation?.resume(returning: .enabled)
+        settingsEnableContinuation = nil
+        while settingsAsyncFinder.isBusy { await Task.yield() }
+
+        // Cross-window race: Settings opening a new guide invalidates an earlier in-flight Onboarding request.
+        var sharedOpenedGuides: [(String, PermissionGuidanceOwner)] = []
+        let sharedGuidance = PermissionGuidance(
+            accessibilityGranted: { false },
+            onOpenGuide: { permissionID, owner, _ in sharedOpenedGuides.append((permissionID, owner)) },
+            onCloseGuide: {})
+        let sharedOnboarding = OnboardingWindowController(
+            lifecycle: lifecycle,
+            memoryPanel: panel,
+            finderAutomation: finderAutomation,
+            finder: finder,
+            updates: ApplicationUpdateController(),
+            dock: dock,
+            permissionGuidance: sharedGuidance,
+            didDismiss: {},
+            didComplete: {})
+        sharedOnboarding.window = window
+        window.makeKeyAndOrderFront(nil)
+        let sharedSettings = ApplicationSettingsViewController(
+            memoryPanel: panel, finder: finder,
+            updates: ApplicationUpdateController(), lifecycle: lifecycle,
+            permissionGuidance: sharedGuidance, finderAutomation: finderAutomation)
+        panelOperations.accessibilityGranted = true
+        panelOperations.automationGranted = false
+        panelOperations.suspends = true
+        guard case .permissions(let sharedPermissions) = sharedOnboarding.currentSteps[1].kind,
+            let sharedSystemEventsItem = sharedPermissions.items.first(where: { $0.id == "systemEventsAutomation" })
+        else { preconditionFailure("Missing shared onboarding systemEventsAutomation item") }
+        sharedSystemEventsItem.onRequest()
+        while panelOperations.continuation == nil { await Task.yield() }
+        sharedSettings.requestPermission(.accessibility, from: NSView())
+        panelOperations.suspends = false
+        panelOperations.continuation?.resume()
+        panelOperations.continuation = nil
+        while panel.isCheckingPermissions { await Task.yield() }
+        await Task.yield()
+        precondition(
+            sharedOpenedGuides.count == 1 && sharedOpenedGuides[0].1 == .settings,
+            "Earlier onboarding request must not replace a newer guide opened from Settings: \(sharedOpenedGuides)")
+    }
+
+    @MainActor private static func verifyReentrancyAndRefreshGuards(in directory: URL) async throws {
+        let store = FinderConfigurationStore(directory: directory)
+        try store.save(.initial)
+        let lifecycle = ApplicationLifecycle()
+        let dockSuite = "Buckle.NativeMenuCheck.ReentrancyDock.\(UUID().uuidString)"
+        guard let dockDefaults = UserDefaults(suiteName: dockSuite) else {
+            preconditionFailure("Cannot create isolated Dock preferences")
+        }
+        defer { dockDefaults.removePersistentDomain(forName: dockSuite) }
+        let dock = DockMiddleClickController(
+            lifecycle: lifecycle, defaults: dockDefaults, accessibilityGranted: { false })
+        let window = MenuCheckOnboardingWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 420, height: 520),
+            styleMask: [.titled, .closable], backing: .buffered, defer: false)
+
+        // 1. Onboarding & Settings Finder Automation synchronous double-click and in-flight click guards.
+        var finderQueryCalls = 0
+        var finderQueryContinuation: CheckedContinuation<Bool, Error>?
+        let suspendingFinderAutomation = FinderAutomationPermission(query: { _ in
+            finderQueryCalls += 1
+            return try await withCheckedThrowingContinuation { finderQueryContinuation = $0 }
+        })
+        let panelOperations = MenuCheckPanelOperations()
+        panelOperations.accessibilityGranted = true
+        panelOperations.automationGranted = false
+        let panel = SystemMemoryPanel(operations: panelOperations, lifecycle: lifecycle)
+        let stableFinder = FinderExtensionController(configurationStore: { store }, stateReader: { .enabled })
+        await stableFinder.refresh()
+
+        var openedGuides: [String] = []
+        var presentedErrors: [(NSError, NSWindow?)] = []
+        let guidance = PermissionGuidance(
+            accessibilityGranted: { false },
+            onOpenGuide: { permissionID, _, _ in openedGuides.append(permissionID) },
+            onCloseGuide: {})
+        let guide = OnboardingWindowController(
+            lifecycle: lifecycle,
+            memoryPanel: panel,
+            finderAutomation: suspendingFinderAutomation,
+            finder: stableFinder,
+            updates: ApplicationUpdateController(),
+            dock: dock,
+            permissionGuidance: guidance,
+            presentError: { error, errorWindow in presentedErrors.append((error as NSError, errorWindow)) },
+            didDismiss: {},
+            didComplete: {})
+        guide.window = window
+        window.makeKeyAndOrderFront(nil)
+
+        func permissionItems(of controller: OnboardingWindowController) -> [String: OnboardPermissionItem] {
+            guard case .permissions(let content) = controller.currentSteps[1].kind else {
+                preconditionFailure("Step 1 must be permissions")
+            }
+            return Dictionary(uniqueKeysWithValues: content.items.map { ($0.id, $0) })
+        }
+
+        guard let onboardingFinderAutoItem = permissionItems(of: guide)["finderAutomation"] else {
+            preconditionFailure("Missing finderAutomation item")
+        }
+        onboardingFinderAutoItem.onRequest()
+        precondition(
+            lifecycle.isActive(.finderPermissions),
+            "Onboarding Finder automation must acquire .finderPermissions synchronously before yielding")
+        precondition(
+            permissionItems(of: guide)["finderAutomation"]?.status == .checking,
+            "Onboarding Finder automation row must immediately enter .checking")
+        // Synchronous double click before the Task runs, followed by a click while suspended.
+        onboardingFinderAutoItem.onRequest()
+        while finderQueryContinuation == nil { await Task.yield() }
+        onboardingFinderAutoItem.onRequest()
+        precondition(finderQueryCalls == 1, "Repeated clicks must not start concurrent Finder automation queries")
+        finderQueryContinuation?.resume(returning: false)
+        finderQueryContinuation = nil
+        while lifecycle.isActive(.finderPermissions) { await Task.yield() }
+        await Task.yield()
+        precondition(
+            openedGuides.count == 1 && openedGuides[0].contains("com.apple.finder"),
+            "Repeated clicks must not invalidate Onboarding Finder automation guidance: \(openedGuides)")
+        precondition(
+            permissionItems(of: guide)["finderAutomation"]?.status == .notGranted,
+            "Onboarding Finder automation row must exit .checking once request finishes")
+
+        // Onboarding Finder automation error path under repeated clicks.
+        openedGuides.removeAll()
+        presentedErrors.removeAll()
+        let finderAutoError = NSError(
+            domain: "Buckle.NativeMenuCheck", code: 202,
+            userInfo: [NSLocalizedDescriptionKey: "finder automation failed"])
+        guard let onboardingFinderAutoErrorItem = permissionItems(of: guide)["finderAutomation"] else {
+            preconditionFailure("Missing finderAutomation item")
+        }
+        onboardingFinderAutoErrorItem.onRequest()
+        onboardingFinderAutoErrorItem.onRequest()
+        while finderQueryContinuation == nil { await Task.yield() }
+        onboardingFinderAutoErrorItem.onRequest()
+        finderQueryContinuation?.resume(throwing: finderAutoError)
+        finderQueryContinuation = nil
+        while lifecycle.isActive(.finderPermissions) { await Task.yield() }
+        await Task.yield()
+        precondition(
+            presentedErrors.count == 1 && presentedErrors[0].0.code == finderAutoError.code
+                && presentedErrors[0].1 === window,
+            "Repeated clicks must not swallow Onboarding Finder automation errors")
+        precondition(permissionItems(of: guide)["finderAutomation"]?.status == .denied("finder automation failed"))
+
+        // Settings openFinderAutomation synchronous double-click & in-flight click guard.
+        var settingsOpenedGuides: [String] = []
+        var settingsPresentedErrors: [NSError] = []
+        let settingsGuidance = PermissionGuidance(
+            accessibilityGranted: { false },
+            onOpenGuide: { permissionID, _, _ in settingsOpenedGuides.append(permissionID) },
+            onCloseGuide: {})
+        let settings = ApplicationSettingsViewController(
+            memoryPanel: panel, finder: stableFinder,
+            updates: ApplicationUpdateController(), lifecycle: lifecycle,
+            permissionGuidance: settingsGuidance, finderAutomation: suspendingFinderAutomation,
+            presentError: { error, _ in settingsPresentedErrors.append(error as NSError) })
+        let queriesBeforeSettings = finderQueryCalls
+        settings.requestPermission(.automation(.finder), from: NSView())
+        precondition(
+            lifecycle.isActive(.finderPermissions),
+            "Settings Finder automation must acquire .finderPermissions synchronously")
+        settings.requestPermission(.automation(.finder), from: NSView())
+        while finderQueryContinuation == nil { await Task.yield() }
+        settings.requestPermission(.automation(.finder), from: NSView())
+        precondition(finderQueryCalls == queriesBeforeSettings + 1)
+        finderQueryContinuation?.resume(returning: false)
+        finderQueryContinuation = nil
+        while lifecycle.isActive(.finderPermissions) { await Task.yield() }
+        await Task.yield()
+        precondition(
+            settingsOpenedGuides.count == 1 && settingsOpenedGuides[0].contains("com.apple.finder"),
+            "Repeated clicks must not invalidate Settings Finder automation guidance: \(settingsOpenedGuides)")
+
+        // 2. Settings openAutomation (System Events) synchronous double-click & in-flight click guard.
+        settingsOpenedGuides.removeAll()
+        settingsPresentedErrors.removeAll()
+        panelOperations.errorToThrow = nil
+        panelOperations.accessibilityGranted = true
+        panelOperations.automationGranted = false
+        panelOperations.suspends = true
+        let panelRequestsBefore = panelOperations.requests.count
+        settings.requestPermission(.automation(.systemEvents), from: NSView())
+        settings.requestPermission(.automation(.systemEvents), from: NSView())
+        while panelOperations.continuation == nil { await Task.yield() }
+        settings.requestPermission(.automation(.systemEvents), from: NSView())
+        precondition(panelOperations.requests.count == panelRequestsBefore + 1)
+        panelOperations.suspends = false
+        panelOperations.continuation?.resume()
+        panelOperations.continuation = nil
+        while panel.isCheckingPermissions { await Task.yield() }
+        await Task.yield()
+        precondition(
+            settingsOpenedGuides.count == 1 && settingsOpenedGuides[0].contains("com.apple.systemevents"),
+            "Repeated clicks must not invalidate Settings System Events guidance: \(settingsOpenedGuides)")
+
+        // Settings openAutomation error path under repeated clicks.
+        settingsOpenedGuides.removeAll()
+        settingsPresentedErrors.removeAll()
+        let settingsAutoError = NSError(
+            domain: "Buckle.NativeMenuCheck", code: 203,
+            userInfo: [NSLocalizedDescriptionKey: "settings system events failed"])
+        panelOperations.errorToThrow = settingsAutoError
+        panelOperations.suspends = true
+        settings.requestPermission(.automation(.systemEvents), from: NSView())
+        settings.requestPermission(.automation(.systemEvents), from: NSView())
+        while panelOperations.continuation == nil { await Task.yield() }
+        settings.requestPermission(.automation(.systemEvents), from: NSView())
+        panelOperations.suspends = false
+        panelOperations.continuation?.resume()
+        panelOperations.continuation = nil
+        while panel.isCheckingPermissions { await Task.yield() }
+        await Task.yield()
+        panelOperations.errorToThrow = nil
+        precondition(
+            settingsPresentedErrors.count == 1 && settingsPresentedErrors[0].code == settingsAutoError.code,
+            "Repeated clicks must not swallow Settings System Events errors")
+
+        // 3. Onboarding requestFinderExtension synchronous double-click & in-flight click guard.
+        var onboardingEnableCalls = 0
+        var onboardingEnableContinuation: CheckedContinuation<FinderExtensionController.State, Error>?
+        let onboardingAsyncFinder = FinderExtensionController(
+            configurationStore: { store },
+            stateReader: { .disabled },
+            enableHandler: {
+                onboardingEnableCalls += 1
+                return try await withCheckedThrowingContinuation { onboardingEnableContinuation = $0 }
+            })
+        await onboardingAsyncFinder.refresh()
+        openedGuides.removeAll()
+        let finderGuide = OnboardingWindowController(
+            lifecycle: lifecycle,
+            memoryPanel: panel,
+            finderAutomation: FinderAutomationPermission(query: { _ in false }),
+            finder: onboardingAsyncFinder,
+            updates: ApplicationUpdateController(),
+            dock: dock,
+            permissionGuidance: guidance,
+            didDismiss: {},
+            didComplete: {})
+        finderGuide.window = window
+        window.makeKeyAndOrderFront(nil)
+        guard let onboardingEnableItem = permissionItems(of: finderGuide)["finderExtension"] else {
+            preconditionFailure("Missing finderExtension item")
+        }
+        onboardingEnableItem.onRequest()
+        precondition(
+            onboardingAsyncFinder.isBusy && onboardingAsyncFinder.isEnabling,
+            "Onboarding Finder enable must reserve enabling state synchronously")
+        precondition(
+            permissionItems(of: finderGuide)["finderExtension"]?.status == .checking,
+            "Onboarding Finder extension row must synchronously enter .checking on explicit enable")
+        // Double-click synchronously before Task runs and while pluginkit is suspended.
+        onboardingEnableItem.onRequest()
+        while onboardingEnableContinuation == nil { await Task.yield() }
+        onboardingEnableItem.onRequest()
+        for _ in 0..<4 { await Task.yield() }
+        precondition(onboardingEnableCalls == 1, "Double-click must not invoke enableHandler twice")
+        precondition(
+            openedGuides.isEmpty,
+            "Double-click must not prematurely open Finder extension guidance before enable finishes")
+        onboardingEnableContinuation?.resume(returning: .enabled)
+        onboardingEnableContinuation = nil
+        while onboardingAsyncFinder.isBusy { await Task.yield() }
+        await Task.yield()
+        precondition(openedGuides.isEmpty, "Successful Finder enable must not open guidance")
+        precondition(permissionItems(of: finderGuide)["finderExtension"]?.status == .granted)
+
+        // When enable finishes still disabled after double-click, guidance must open once afterward.
+        var onboardingDisabledCalls = 0
+        var onboardingDisabledContinuation: CheckedContinuation<FinderExtensionController.State, Error>?
+        let onboardingDisabledFinder = FinderExtensionController(
+            configurationStore: { store },
+            stateReader: { .disabled },
+            enableHandler: {
+                onboardingDisabledCalls += 1
+                return try await withCheckedThrowingContinuation { onboardingDisabledContinuation = $0 }
+            })
+        await onboardingDisabledFinder.refresh()
+        openedGuides.removeAll()
+        let disabledFinderGuide = OnboardingWindowController(
+            lifecycle: lifecycle,
+            memoryPanel: panel,
+            finderAutomation: FinderAutomationPermission(query: { _ in false }),
+            finder: onboardingDisabledFinder,
+            updates: ApplicationUpdateController(),
+            dock: dock,
+            permissionGuidance: guidance,
+            didDismiss: {},
+            didComplete: {})
+        disabledFinderGuide.window = window
+        window.makeKeyAndOrderFront(nil)
+        guard let disabledEnableItem = permissionItems(of: disabledFinderGuide)["finderExtension"] else {
+            preconditionFailure("Missing finderExtension item")
+        }
+        disabledEnableItem.onRequest()
+        disabledEnableItem.onRequest()
+        while onboardingDisabledContinuation == nil { await Task.yield() }
+        for _ in 0..<4 { await Task.yield() }
+        precondition(onboardingDisabledCalls == 1 && openedGuides.isEmpty)
+        onboardingDisabledContinuation?.resume(returning: .disabled)
+        onboardingDisabledContinuation = nil
+        while onboardingDisabledFinder.isBusy { await Task.yield() }
+        await Task.yield()
+        precondition(
+            openedGuides == [PermissionGuidance.finderExtensionPermission.id],
+            "Finder enable remaining disabled after double-click must open guidance once: \(openedGuides)")
+
+        // 4. Settings enableFinder synchronous double-click & in-flight click guard.
+        var settingsEnableCalls = 0
+        var settingsEnableContinuation: CheckedContinuation<FinderExtensionController.State, Error>?
+        let settingsAsyncFinder = FinderExtensionController(
+            configurationStore: { store },
+            stateReader: { .disabled },
+            enableHandler: {
+                settingsEnableCalls += 1
+                return try await withCheckedThrowingContinuation { settingsEnableContinuation = $0 }
+            })
+        await settingsAsyncFinder.refresh()
+        settingsOpenedGuides.removeAll()
+        let settingsForFinder = ApplicationSettingsViewController(
+            memoryPanel: panel, finder: settingsAsyncFinder,
+            updates: ApplicationUpdateController(), lifecycle: lifecycle,
+            permissionGuidance: settingsGuidance, finderAutomation: FinderAutomationPermission(query: { _ in false }))
+        settingsForFinder.selectCategory(.permissions)
+        guard
+            let enableButton = descendants(of: settingsForFinder.view).compactMap({ $0 as? NSButton })
+                .first(where: { $0.action == NSSelectorFromString("enableFinder") })
+        else { preconditionFailure("Missing Settings enableFinder button") }
+        enableButton.performClick(nil)
+        enableButton.performClick(nil)
+        while settingsEnableContinuation == nil { await Task.yield() }
+        enableButton.performClick(nil)
+        for _ in 0..<4 { await Task.yield() }
+        precondition(settingsEnableCalls == 1)
+        precondition(
+            settingsOpenedGuides.isEmpty,
+            "Double-click in Settings must not open Finder guidance before enable completes")
+        settingsEnableContinuation?.resume(returning: .disabled)
+        settingsEnableContinuation = nil
+        while settingsAsyncFinder.isBusy { await Task.yield() }
+        await Task.yield()
+        precondition(
+            settingsOpenedGuides == [PermissionGuidance.finderExtensionPermission.id],
+            "Settings enableFinder remaining disabled after double-click must open guidance once: \(settingsOpenedGuides)"
+        )
+
+        // 5. Suspended Onboarding permissions onRefresh must not trigger refreshPermissions().
+        let silentRefreshState = MenuCheckSilentRefreshState()
+        let silentRefreshFinder = FinderExtensionController(
+            configurationStore: { store },
+            stateReader: {
+                silentRefreshState.reads += 1
+                if silentRefreshState.suspends {
+                    return try await withCheckedThrowingContinuation { silentRefreshState.continuation = $0 }
+                }
+                return silentRefreshState.stateToReturn
+            })
+        await silentRefreshFinder.refresh()
+        var silentFinderAutoCalls = 0
+        let silentFinderAuto = FinderAutomationPermission(query: { _ in
+            silentFinderAutoCalls += 1
+            return false
+        })
+        let refreshGuide = OnboardingWindowController(
+            lifecycle: lifecycle,
+            memoryPanel: panel,
+            finderAutomation: silentFinderAuto,
+            finder: silentRefreshFinder,
+            updates: ApplicationUpdateController(),
+            dock: dock,
+            permissionGuidance: guidance,
+            didDismiss: {},
+            didComplete: {})
+        refreshGuide.window = window
+        refreshGuide.selectStep(1)
+        window.makeKeyAndOrderFront(nil)
+        refreshGuide.suspend()
+        precondition(!refreshGuide.isVisible)
+        let panelCountBeforeSuspendedRefresh = panelOperations.requests.count
+        let finderAutoCountBeforeSuspendedRefresh = silentFinderAutoCalls
+        let finderReadCountBeforeSuspendedRefresh = silentRefreshState.reads
+        guard case .permissions(let suspendedPermissions) = refreshGuide.currentSteps[1].kind else {
+            preconditionFailure("Step 1 must be permissions")
+        }
+        suspendedPermissions.onRefresh?()
+        for _ in 0..<4 { await Task.yield() }
+        precondition(
+            panelOperations.requests.count == panelCountBeforeSuspendedRefresh
+                && silentFinderAutoCalls == finderAutoCountBeforeSuspendedRefresh
+                && silentRefreshState.reads == finderReadCountBeforeSuspendedRefresh,
+            "Suspended Onboarding onRefresh must not trigger refreshPermissions()")
+
+        // 6. Silent refresh() must not flicker Onboarding finderExtension row back to .checking.
+        window.makeKeyAndOrderFront(nil)
+        precondition(permissionItems(of: refreshGuide)["finderExtension"]?.status == .granted)
+        silentRefreshState.suspends = true
+        let enabledRefreshTask = Task { await silentRefreshFinder.refresh() }
+        while silentRefreshState.continuation == nil { await Task.yield() }
+        precondition(silentRefreshFinder.isBusy && !silentRefreshFinder.isEnabling)
+        precondition(
+            permissionItems(of: refreshGuide)["finderExtension"]?.status == .granted,
+            "Silent refresh must keep an already-enabled Finder extension row in .granted")
+        silentRefreshState.continuation?.resume(returning: .disabled)
+        silentRefreshState.continuation = nil
+        await enabledRefreshTask.value
+        precondition(
+            permissionItems(of: refreshGuide)["finderExtension"]?.status == .notGranted
+                && permissionItems(of: refreshGuide)["finderExtension"]?.actionTitle == localized("finder.enable"))
+        let disabledRefreshTask = Task { await silentRefreshFinder.refresh() }
+        while silentRefreshState.continuation == nil { await Task.yield() }
+        precondition(
+            permissionItems(of: refreshGuide)["finderExtension"]?.status == .notGranted
+                && permissionItems(of: refreshGuide)["finderExtension"]?.actionTitle == localized("finder.enable"),
+            "Silent refresh must preserve stable .notGranted Finder extension row without flickering to .checking")
+        silentRefreshState.continuation?.resume(returning: .disabled)
+        silentRefreshState.continuation = nil
+        await disabledRefreshTask.value
+        silentRefreshState.suspends = false
+
+        // 7. Onboarding Launch at Login .requiresApproval opens System Settings and shows pending subtitle.
+        let loginState = MenuCheckLoginItemState()
+        loginState.status = .notFound
+        loginState.nextStatus = .requiresApproval
+        let loginGuide = OnboardingWindowController(
+            lifecycle: lifecycle,
+            memoryPanel: panel,
+            finderAutomation: silentFinderAuto,
+            finder: stableFinder,
+            updates: ApplicationUpdateController(),
+            dock: dock,
+            permissionGuidance: guidance,
+            loginItemService: .init(
+                status: { loginState.status },
+                register: {
+                    loginState.registerCount += 1
+                    loginState.status = loginState.nextStatus
+                },
+                unregister: { loginState.status = .notRegistered },
+                openSystemSettings: { loginState.openSettingsCount += 1 }),
+            didDismiss: {},
+            didComplete: {})
+        guard case .preferences(let generalBefore) = loginGuide.currentSteps[3].kind,
+            case .toggle("launchAtLogin", _, _, let subtitleBefore, let isOnBefore, let toggleLogin) =
+                generalBefore.items[0]
+        else { preconditionFailure("General preferences step must start with launchAtLogin toggle") }
+        precondition(!isOnBefore && subtitleBefore == nil)
+        toggleLogin(true)
+        precondition(loginState.registerCount == 1 && loginState.openSettingsCount == 1)
+        guard case .preferences(let generalAfter) = loginGuide.currentSteps[3].kind,
+            case .toggle("launchAtLogin", _, _, let subtitleAfter, let isOnAfter, _) = generalAfter.items[0]
+        else { preconditionFailure("Missing launchAtLogin toggle after registration") }
+        precondition(isOnAfter && subtitleAfter == localized("login.pending"))
     }
 
     @MainActor private static func verifyOnboardingTerminationRecovery() {
         let lifecycle = ApplicationLifecycle()
+        let panel = SystemMemoryPanel(operations: MenuCheckPanelOperations(), lifecycle: lifecycle)
+        let finder = FinderExtensionController(configurationStore: { throw CocoaError(.fileReadNoSuchFile) })
+        let dockSuite = "Buckle.NativeMenuCheck.TerminationDock.\(UUID().uuidString)"
+        guard let dockDefaults = UserDefaults(suiteName: dockSuite) else {
+            preconditionFailure("Cannot create isolated Dock preferences")
+        }
+        defer { dockDefaults.removePersistentDomain(forName: dockSuite) }
+        let dock = DockMiddleClickController(
+            lifecycle: lifecycle, defaults: dockDefaults, accessibilityGranted: { false })
         var dismissals = 0
         let guide = OnboardingWindowController(
-            lifecycle: lifecycle, rows: { _ in [] },
-            didChangeStep: { _ in }, didDismiss: { dismissals += 1 }, didComplete: {})
+            lifecycle: lifecycle,
+            memoryPanel: panel,
+            finderAutomation: FinderAutomationPermission(query: { _ in false }),
+            finder: finder,
+            updates: ApplicationUpdateController(),
+            dock: dock,
+            permissionGuidance: PermissionGuidance(accessibilityGranted: { false }),
+            didDismiss: { dismissals += 1 },
+            didComplete: {})
         let window = MenuCheckOnboardingWindow(
             contentRect: NSRect(x: 0, y: 0, width: 420, height: 520),
             styleMask: [.titled, .closable], backing: .buffered, defer: false)
-        window.contentView = guide.window?.contentView
         guide.window = window
-        window.delegate = guide
-        guide.advance()
-        guide.advance()
+        guide.selectStep(2)
         window.makeKeyAndOrderFront(nil)
         guide.suspendForTermination()
         precondition(!window.isVisible && dismissals == 0)
@@ -455,115 +1281,6 @@ enum NativeMenuCheck {
                 abs(control.frame.maxX - row.bounds.maxX) < 0.5, "Settings switches must align to the trailing edge")
         }
         await finder.refresh()
-        let finderRows = settings.onboardingRows(for: .finder)
-        let finderViews = finderRows.flatMap { [$0] + descendants(of: $0) }
-        precondition(finderViews.compactMap { $0 as? NSSwitch }.count == FinderAction.allCases.count)
-        for control in finderViews.compactMap({ $0 as? NSSwitch }) {
-            guard let identifier = control.identifier, let action = FinderAction(rawValue: identifier.rawValue) else {
-                preconditionFailure("Each guide switch must identify its existing Finder action")
-            }
-            let wasEnabled = finder.configuration?.isEnabled(action) == true
-            control.state = wasEnabled ? .off : .on
-            control.sendAction(control.action, to: control.target)
-            await finder.refresh()
-            precondition(
-                finder.configuration?.isEnabled(action) == !wasEnabled,
-                "Guide switches must persist through the existing Finder configuration service")
-            control.state = wasEnabled ? .on : .off
-            control.sendAction(control.action, to: control.target)
-        }
-
-        precondition(
-            !finderViews.compactMap { ($0 as? NSTextField)?.stringValue }.contains(
-                localized("permissions.finderAutomation.title")),
-            "Feature switches must remain separate from permission controls")
-        let permissionViews = settings.onboardingRows(for: .permissions).flatMap { [$0] + descendants(of: $0) }
-        let permissionTitles = permissionViews.compactMap { ($0 as? NSTextField)?.stringValue }
-        precondition(permissionTitles.contains(localized("permissions.finderAutomation.title")))
-        precondition(
-            permissionTitles.contains(localized("permissions.systemEvents.title")),
-            "All permissions must be available before selecting features")
-        precondition(
-            permissionViews.compactMap { $0 as? NSSwitch }.isEmpty,
-            "Permissions must be separate from feature switches")
-        settings.selectCategory(.permissions)
-        let settingsPermissionButtons = descendants(of: settings.view).compactMap { $0 as? NSButton }
-        for control in permissionViews.compactMap({ $0 as? NSButton }) {
-            precondition(
-                control.target === settings,
-                "Guide permissions must use the existing settings controller")
-            precondition(
-                settingsPermissionButtons.contains { $0.action == control.action },
-                "Guide permissions must use the same authorization and extension actions as Settings")
-        }
-        let preferenceViews = settings.onboardingRows(for: .preferences).flatMap { [$0] + descendants(of: $0) }
-        precondition(preferenceViews.compactMap { $0 as? NSSwitch }.count == 2)
-        for control in preferenceViews.compactMap({ $0 as? NSSwitch }) {
-            precondition(
-                control.target === settings && switches.contains { $0.action == control.action },
-                "Startup must reuse the Settings action without a separate preference store")
-        }
-        let preferencePickers = preferenceViews.compactMap { $0 as? NSPopUpButton }
-        precondition(preferencePickers.count == 1)
-        precondition(
-            preferencePickers[0].target === settings
-                && preferencePickers[0].action == updateSchedule.action,
-            "Updates must reuse the Settings action without a separate preference store")
-
-        precondition(
-            preferenceViews.compactMap { ($0 as? NSTextField)?.stringValue }.contains(
-                localized("onboarding.updates.disabled")))
-        let guideLifecycle = ApplicationLifecycle()
-        var steps: [OnboardingStep] = []
-        var completedGuides = 0
-        var guideClosed = false
-        let guide = OnboardingWindowController(
-            lifecycle: guideLifecycle, rows: { settings.onboardingRows(for: $0) },
-            didChangeStep: { steps.append($0) }, didDismiss: { guideClosed = true },
-            didComplete: {
-                precondition(guideClosed, "The guide must close before the menu-opening callback runs")
-                completedGuides += 1
-            })
-        precondition(guide.step == .welcome)
-        guide.advance()
-        precondition(guide.step == .permissions && steps == [.permissions])
-        guard let guideContent = guide.window?.contentView else {
-            preconditionFailure("The guide must have a content view")
-        }
-        guideContent.layoutSubtreeIfNeeded()
-        let navigation = descendants(of: guideContent).compactMap { $0 as? NSButton }.filter {
-            $0.identifier?.rawValue.hasPrefix("onboarding.") == true
-        }
-        precondition(navigation.count == 2, "Only back and forward belong in guide navigation")
-        guard let back = navigation.first(where: { $0.identifier?.rawValue == "onboarding.back" }),
-            let next = navigation.first(where: { $0.identifier?.rawValue == "onboarding.next" })
-        else {
-            preconditionFailure("The guide needs both navigation buttons")
-        }
-        precondition(back.frame.maxX < next.frame.minX, "Back must be left of forward")
-        precondition(
-            next.keyEquivalent == "\r" && back.keyEquivalent.isEmpty,
-            "Continue must be the primary action")
-        precondition(abs(next.frame.width - 52) < 0.5 && abs(next.frame.height - 52) < 0.5)
-        precondition(
-            abs(back.frame.width - 40) < 0.5 && abs(back.frame.height - 40) < 0.5,
-            "Both navigation buttons must be circular, with Continue more prominent")
-        precondition(next.frame.minX - back.frame.maxX < 30, "Navigation controls must stay grouped")
-        back.performClick(nil)
-        precondition(guide.step == .welcome)
-        guide.advance()
-        guide.advance()
-        guide.advance()
-        precondition(
-            guide.step == .preferences && steps == [.permissions, .welcome, .permissions, .finder, .preferences])
-        guide.advance()
-        precondition(guide.step == .complete && completedGuides == 0)
-        precondition(guide.window?.attachedSheet == nil, "Completion belongs inside the guide")
-        guide.advance()
-        precondition(completedGuides == 1, "Start Using Buckle must open the menu once")
-        precondition(guideLifecycle.requestTermination())
-        guide.advance()
-        precondition(completedGuides == 1, "Quitting must prevent opening the menu")
         settings.selectCategory(.mouseReset)
         guard
             let wait = descendants(of: settings.view).compactMap({ $0 as? NSPopUpButton })
@@ -659,7 +1376,18 @@ enum NativeMenuCheck {
             .filter { $0.textColor == .systemGreen }
         precondition(grantedLabels.count == 1, "Revoked permissions must stop displaying a granted status")
         let grantButtons = descendants(of: settings.view).compactMap { $0 as? NSButton }
-        precondition(grantButtons.contains { $0.action == NSSelectorFromString("openAccessibility:") })
+        guard
+            let accessibilityButton = grantButtons.first(where: {
+                $0.action == NSSelectorFromString("openAccessibility:")
+            })
+        else {
+            preconditionFailure("Revoked accessibility must show its authorization button")
+        }
+        let expectedAccessibilityButton = NSButton()
+        PermissionGuidance().configure(expectedAccessibilityButton, status: .notGranted)
+        precondition(
+            accessibilityButton.title == expectedAccessibilityButton.title,
+            "Accessibility button must reuse the concise PermissionGuidance grant label")
         precondition(lifecycle.requestTermination())
         settings.refresh()
         let pendingButtons = descendants(of: settings.view).compactMap { $0 as? NSButton }
@@ -815,6 +1543,7 @@ private struct MenuCheckRestartOperations: MenuBarRestartOperations {
 private final class MenuCheckPanelOperations: SystemMemoryPanelOperations {
     var accessibilityGranted = true
     var automationGranted: Bool? = true
+    var errorToThrow: Error?
     var requests: [MemoryPanelPermissionCheck] = []
     var suspends = false
     var continuation: CheckedContinuation<Void, Never>?
@@ -827,6 +1556,7 @@ private final class MenuCheckPanelOperations: SystemMemoryPanelOperations {
     func permissions(_ check: MemoryPanelPermissionCheck) async throws -> MemoryPanelPermissions {
         requests.append(check)
         if suspends { await withCheckedContinuation { continuation = $0 } }
+        if let errorToThrow { throw errorToThrow }
         return MemoryPanelPermissions(accessibilityGranted: accessibilityGranted, automationGranted: automationGranted)
     }
 }
@@ -834,7 +1564,16 @@ private final class MenuCheckPanelOperations: SystemMemoryPanelOperations {
 @MainActor
 private final class MenuCheckFinderPermission {
     var granted = false
+    var errorToThrow: Error?
     var requests: [Bool] = []
+}
+
+@MainActor
+private final class MenuCheckSilentRefreshState {
+    var reads = 0
+    var suspends = false
+    var stateToReturn: FinderExtensionController.State = .enabled
+    var continuation: CheckedContinuation<FinderExtensionController.State, Error>?
 }
 
 @MainActor

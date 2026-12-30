@@ -1,449 +1,837 @@
 import AppKit
-import QuartzCore
+import BucklePermissionSupport
+import Combine
+import ServiceManagement
+import SwiftUI
 
 @MainActor
-final class OnboardingWindowController: NSWindowController, NSWindowDelegate {
-    private let rows: (OnboardingStep) -> [NSView]
-    private let didChangeStep: (OnboardingStep) -> Void
+final class OnboardingWindowController {
+    private let lifecycle: ApplicationLifecycle
+    private let memoryPanel: SystemMemoryPanel
+    private let finderAutomation: FinderAutomationPermission
+    private let finder: FinderExtensionController
+    private let updates: ApplicationUpdateController
+    private let dock: DockMiddleClickController
+    private let permissionGuidance: PermissionGuidance
+    private let languagePreferences: ApplicationLanguagePreferences
+    private let initialLanguage: ApplicationLanguage
+    private let loginItemService: ApplicationSettingsViewController.LoginItemService
+    private let presentError: @MainActor (Error, NSWindow?) -> Void
     private let didDismiss: () -> Void
     private let didComplete: () -> Void
-    private let appIcon: NSImage
-    private let lifecycle: ApplicationLifecycle
-    private(set) var step = OnboardingStep.welcome
-    private var intro: OnboardingIntroView?
+    private var keyWindowObserver: AnyCancellable?
     private var wasVisibleBeforeTermination = false
-    private let content = NSView()
+    private var isRequestingSystemEventsAutomation = false
+
+    private lazy var windowController = OnboardWindowController(
+        steps: steps,
+        configuration: configuration,
+        windowTitle: "Buckle",
+        onStepChanged: { [weak self] index, _ in
+            guard let self, !self.lifecycle.terminationRequested else { return }
+            if index == 1 {
+                self.refreshPermissions()
+            }
+        },
+        onCompleted: { [weak self] in
+            self?.handleCompleted()
+        },
+        onDismissed: { [weak self] in
+            self?.handleDismissed()
+        }
+    )
 
     init(
-        lifecycle: ApplicationLifecycle, rows: @escaping (OnboardingStep) -> [NSView],
-        didChangeStep: @escaping (OnboardingStep) -> Void, didDismiss: @escaping () -> Void,
+        lifecycle: ApplicationLifecycle,
+        memoryPanel: SystemMemoryPanel,
+        finderAutomation: FinderAutomationPermission,
+        finder: FinderExtensionController,
+        updates: ApplicationUpdateController,
+        dock: DockMiddleClickController,
+        permissionGuidance: PermissionGuidance,
+        languagePreferences: ApplicationLanguagePreferences = ApplicationLanguagePreferences(),
+        loginItemService: ApplicationSettingsViewController.LoginItemService = .mainApp,
+        presentError: @escaping @MainActor (Error, NSWindow?) -> Void = { error, window in
+            let alert = NSAlert(error: error)
+            if let window, window.isVisible {
+                alert.beginSheetModal(for: window)
+            } else {
+                NSApp.activate()
+                alert.runModal()
+            }
+        },
+        didDismiss: @escaping () -> Void,
         didComplete: @escaping () -> Void
     ) {
         self.lifecycle = lifecycle
-        self.rows = rows
-        self.didChangeStep = didChangeStep
+        self.memoryPanel = memoryPanel
+        self.finderAutomation = finderAutomation
+        self.finder = finder
+        self.updates = updates
+        self.dock = dock
+        self.permissionGuidance = permissionGuidance
+        self.languagePreferences = languagePreferences
+        self.initialLanguage = languagePreferences.selection
+        self.loginItemService = loginItemService
+        self.presentError = presentError
         self.didDismiss = didDismiss
         self.didComplete = didComplete
-        if let url = Bundle.main.url(forResource: "Buckle", withExtension: "icns"),
-            let image = NSImage(contentsOf: url)
-        {
-            appIcon = image
-        } else {
-            appIcon = NSApp.applicationIconImage
-        }
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 420, height: 520),
-            styleMask: [.titled, .closable], backing: .buffered, defer: false)
-        window.title = localized("onboarding.title")
-        window.titleVisibility = .hidden
-        window.titlebarAppearsTransparent = true
-        window.isReleasedWhenClosed = false
-        window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
-        window.contentView = content
-        super.init(window: window)
-        window.delegate = self
-        shouldCascadeWindows = false
     }
 
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { nil }
+    var window: NSWindow? {
+        get { windowController.window }
+        set { windowController.window = newValue }
+    }
+
+    var isVisible: Bool {
+        windowController.window?.isVisible == true
+    }
+
+    var step: OnboardingStep {
+        let allSteps = OnboardingStep.allCases
+        let index = windowController.currentStepIndex
+        return allSteps.indices.contains(index) ? allSteps[index] : .welcome
+    }
+
+    var currentSteps: [OnboardStep] { steps }
 
     func present() {
-        guard !lifecycle.terminationRequested, let window else { return }
-        let shouldAnimate = !window.isVisible
-        if shouldAnimate {
-            step = .welcome
-            render()
-            window.center()
+        guard !lifecycle.terminationRequested else { return }
+        if isVisible {
+            refresh()
+            windowController.bringToFront()
+            return
         }
-        NSApp.activate()
-        showWindow(nil)
-        window.makeKeyAndOrderFront(nil)
-        if shouldAnimate { playIntro() }
+        permissionGuidance.invalidateSession(for: .onboarding)
+        refreshPermissions()
+        windowController.present()
+        if let window = windowController.window {
+            keyWindowObserver = NotificationCenter.default
+                .publisher(for: NSWindow.didBecomeKeyNotification, object: window)
+                .sink { [weak self] _ in
+                    guard let self, self.step == .permissions else { return }
+                    self.refreshPermissions()
+                }
+        }
     }
 
     // External Finder actions take precedence without marking an unseen guide as dismissed.
     func suspend() {
-        intro?.cancel()
-        intro = nil
-        window?.orderOut(nil)
+        invalidateGuidanceSession()
+        windowController.window?.orderOut(nil)
     }
 
     func suspendForTermination() {
         guard !lifecycle.terminationRequested else { return }
-        wasVisibleBeforeTermination = window?.isVisible == true
+        wasVisibleBeforeTermination = isVisible
         suspend()
     }
 
     func resumeAfterCancelledTermination() {
-        guard wasVisibleBeforeTermination, !lifecycle.terminationRequested, let window else { return }
+        guard wasVisibleBeforeTermination, !lifecycle.terminationRequested, let window = windowController.window else {
+            return
+        }
         wasVisibleBeforeTermination = false
-        render()
+        refresh()
         NSApp.activate()
-        showWindow(nil)
         window.makeKeyAndOrderFront(nil)
-        didChangeStep(step)
+        if step == .permissions {
+            refreshPermissions()
+        }
+    }
+
+    func selectStep(_ index: Int) {
+        windowController.selectStep(index)
     }
 
     func refresh() {
-        guard window?.isVisible == true, step == .permissions || step == .finder || step == .preferences else { return }
-        render()
+        windowController.update(steps: steps)
     }
 
-    func windowWillClose(_ notification: Notification) {
-        intro?.cancel()
-        intro = nil
+    func refreshPermissions() {
+        guard !lifecycle.terminationRequested else { return }
+        windowController.update(steps: steps)
+        Task {
+            await memoryPanel.refreshPermissions()
+            guard !lifecycle.terminationRequested else { return }
+            await finderAutomation.refresh()
+            guard !lifecycle.terminationRequested else { return }
+            await finder.refresh()
+            guard !lifecycle.terminationRequested else { return }
+            dock.refresh()
+            windowController.update(steps: steps)
+        }
+    }
+
+    func handleCompleted() {
+        endPresentation()
+        didDismiss()
+        didComplete()
+    }
+
+    func handleDismissed() {
+        endPresentation()
         didDismiss()
     }
 
-    private func playIntro() {
-        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-            content.alphaValue = 0
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.15
-                content.animator().alphaValue = 1
-            }
-            return
-        }
-        let animation = OnboardingIntroView(frame: content.bounds, image: appIcon)
-        animation.autoresizingMask = [.width, .height]
-        intro = animation
-        for view in content.subviews { view.isHidden = true }
-        content.addSubview(animation)
-        animation.play { [weak self] in
-            guard let self, !self.lifecycle.terminationRequested, self.window?.isVisible == true else { return }
-            self.intro = nil
-            self.render()
-            guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
-            self.content.alphaValue = 0
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.45
-                self.content.animator().alphaValue = 1
-            }
-        }
+    private func beginGuidanceSession() -> PermissionGuidanceRequestToken {
+        permissionGuidance.beginRequest(for: .onboarding)
     }
 
-    private func render() {
-        for view in content.subviews { view.removeFromSuperview() }
-        content.alphaValue = 1
-        let headingText: String
-        let helpText: String
-        switch step {
-        case .welcome:
-            headingText = localized("onboarding.title")
-            helpText = localized("onboarding.welcome.help")
-        case .permissions:
-            headingText = localized("onboarding.permissions.title")
-            helpText = localized("onboarding.permissions.help")
-        case .finder:
-            headingText = localized("onboarding.finder.title")
-            helpText = localized("onboarding.finder.help")
-        case .complete:
-            headingText = localized("onboarding.complete.title")
-            helpText = localized("onboarding.complete.help")
-        case .preferences:
-            headingText = localized("onboarding.preferences.title")
-            helpText = localized("onboarding.preferences.help")
-        }
-        let heading = NSTextField(wrappingLabelWithString: headingText)
-        heading.font = .systemFont(ofSize: step == .welcome ? 29 : 25, weight: .semibold)
-        heading.alignment = .center
-        let help = NSTextField(wrappingLabelWithString: helpText)
-        help.font = .systemFont(ofSize: 14)
-        help.textColor = .secondaryLabelColor
-        help.alignment = .center
-        let body = NSStackView()
-        body.orientation = .vertical
-        body.alignment = .centerX
-        body.spacing = 16
-        var successIcon: NSImageView?
-        if step == .welcome || step == .complete {
-            let icon = NSImageView(image: appIcon)
-            if step == .complete {
-                icon.image = NSImage(systemSymbolName: "checkmark.circle.fill", accessibilityDescription: nil)
-                icon.contentTintColor = .systemGreen
-                icon.wantsLayer = true
-                icon.clipsToBounds = false
-                successIcon = icon
-            }
-            icon.imageScaling = .scaleProportionallyUpOrDown
-            icon.widthAnchor.constraint(equalToConstant: 80).isActive = true
-            icon.heightAnchor.constraint(equalToConstant: 80).isActive = true
-            body.addArrangedSubview(icon)
-        }
-        body.addArrangedSubview(heading)
-        body.addArrangedSubview(help)
-        for row in rows(step) {
-            body.addArrangedSubview(row)
-            row.widthAnchor.constraint(equalTo: body.widthAnchor).isActive = true
-        }
-        heading.widthAnchor.constraint(equalTo: body.widthAnchor).isActive = true
-        help.widthAnchor.constraint(equalTo: body.widthAnchor).isActive = true
-        let document = OnboardingDocumentView()
-        let scroll = NSScrollView()
-        scroll.drawsBackground = false
-        scroll.hasVerticalScroller = true
-        scroll.autohidesScrollers = true
-        scroll.documentView = document
-        content.addSubview(scroll)
-        document.addSubview(body)
-        for view in [scroll, document, body] { view.translatesAutoresizingMaskIntoConstraints = false }
-        NSLayoutConstraint.activate([
-            scroll.topAnchor.constraint(
-                equalTo: content.topAnchor, constant: step == .welcome || step == .complete ? 64 : 24),
-            scroll.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 32),
-            scroll.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -32),
-            scroll.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -100),
-            document.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
-            body.topAnchor.constraint(equalTo: document.topAnchor),
-            body.leadingAnchor.constraint(equalTo: document.leadingAnchor),
-            body.trailingAnchor.constraint(equalTo: document.trailingAnchor),
-            body.bottomAnchor.constraint(equalTo: document.bottomAnchor),
-        ])
-        let nextTitle: String
-        switch step {
-        case .welcome: nextTitle = localized("onboarding.start")
-        case .complete: nextTitle = localized("onboarding.finish")
-        case .permissions, .finder, .preferences: nextTitle = localized("onboarding.next")
-        }
-        let next = navigationButton(symbol: "arrow.right", title: nextTitle, primary: true, action: #selector(advance))
-        next.identifier = NSUserInterfaceItemIdentifier("onboarding.next")
-        next.keyEquivalent = "\r"
-        let footer = NSStackView()
-        footer.orientation = .horizontal
-        footer.alignment = .centerY
-        footer.spacing = 16
-        if step != .welcome && step != .complete {
-            let back = navigationButton(
-                symbol: "arrow.left", title: localized("onboarding.back"),
-                primary: false, action: #selector(goBack))
-            back.identifier = NSUserInterfaceItemIdentifier("onboarding.back")
-            footer.addArrangedSubview(back)
-        }
-        footer.addArrangedSubview(next)
-        footer.translatesAutoresizingMaskIntoConstraints = false
-        content.addSubview(footer)
-        NSLayoutConstraint.activate([
-            footer.centerXAnchor.constraint(equalTo: content.centerXAnchor),
-            footer.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -32),
-        ])
-        if step == .complete {
-            let title = NSTextField(labelWithString: nextTitle)
-            title.font = .systemFont(ofSize: 12, weight: .medium)
-            title.translatesAutoresizingMaskIntoConstraints = false
-            content.addSubview(title)
-            title.centerXAnchor.constraint(equalTo: next.centerXAnchor).isActive = true
-            title.topAnchor.constraint(equalTo: next.bottomAnchor, constant: 6).isActive = true
-        }
-        if let successIcon {
-            content.layoutSubtreeIfNeeded()
-            celebrate(successIcon)
-        }
+    private func invalidateGuidanceSession() {
+        permissionGuidance.invalidateSession(for: .onboarding)
     }
 
-    private func navigationButton(symbol: String, title: String, primary: Bool, action: Selector) -> NSButton {
-        let button = OnboardingNextButton(title: "", target: self, action: action)
-        button.isPrimary = primary
-        button.bezelStyle = .circular
-        button.isBordered = false
-        button.wantsLayer = true
-        let size: CGFloat = primary ? 52 : 40
-        button.layer?.cornerRadius = size / 2
-        button.updateBackground()
-        button.contentTintColor = primary ? .windowBackgroundColor : .secondaryLabelColor
-        button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: primary ? 21 : 17, weight: .medium))
-        button.setAccessibilityLabel(title)
-        button.toolTip = title
-        button.isEnabled = !lifecycle.terminationRequested
-        button.translatesAutoresizingMaskIntoConstraints = false
-        button.widthAnchor.constraint(equalToConstant: size).isActive = true
-        button.heightAnchor.constraint(equalToConstant: size).isActive = true
-        return button
+    private func isGuidanceSessionValid(_ token: PermissionGuidanceRequestToken) -> Bool {
+        permissionGuidance.isRequestValid(token) && !lifecycle.terminationRequested && isVisible
     }
 
-    private func celebrate(_ icon: NSImageView) {
-        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, let layer = icon.layer else { return }
-        let pop = CASpringAnimation(keyPath: "transform.scale")
-        pop.fromValue = 0.6
-        pop.toValue = 1
-        pop.damping = 12
-        pop.stiffness = 180
-        pop.duration = 0.6
-        layer.add(pop, forKey: "success")
-        let colors: [NSColor] = [.systemPink, .systemYellow, .systemBlue, .systemGreen, .systemOrange]
-        for index in 0..<24 {
-            let particle = CALayer()
-            particle.bounds = CGRect(x: 0, y: 0, width: 5, height: 8)
-            particle.position = CGPoint(x: 40, y: 40)
-            particle.cornerRadius = 1
-            icon.effectiveAppearance.performAsCurrentDrawingAppearance {
-                particle.backgroundColor = colors[index % colors.count].cgColor
-            }
-            particle.opacity = 0
-            layer.addSublayer(particle)
-            let angle = CGFloat(index) * .pi * 2 / 24
-            let distance = CGFloat(75 + (index % 4) * 16)
-            let move = CABasicAnimation(keyPath: "position")
-            move.fromValue = particle.position
-            move.toValue = CGPoint(x: 40 + cos(angle) * distance, y: 40 + sin(angle) * distance)
-            let fade = CABasicAnimation(keyPath: "opacity")
-            fade.fromValue = 1
-            fade.toValue = 0
-            let spin = CABasicAnimation(keyPath: "transform.rotation.z")
-            spin.toValue = angle * 2
-            let group = CAAnimationGroup()
-            group.animations = [move, fade, spin]
-            group.duration = 0.8
-            group.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            particle.add(group, forKey: "confetti")
-        }
+    private func endPresentation() {
+        keyWindowObserver = nil
+        wasVisibleBeforeTermination = false
+        invalidateGuidanceSession()
     }
 
-    @objc func advance() {
+    private func permissionGranted() {
         guard !lifecycle.terminationRequested else { return }
-        switch step {
-        case .welcome: step = .permissions
-        case .permissions: step = .finder
-        case .finder: step = .preferences
-        case .preferences: step = .complete
-        case .complete:
-            window?.performClose(nil)
-            didComplete()
-            return
-        }
-        render()
-        didChangeStep(step)
+        refreshPermissions()
+        windowController.bringToFront()
     }
 
-    @objc private func goBack() {
+    private var configuration: OnboardConfiguration {
+        let locale = Bundle.main.preferredLocalizations.first.flatMap(OnboardLocale.init(rawValue:)) ?? .en
+        var copy = OnboardChromeCopy.resolved(for: locale)
+        copy.back = localized("onboarding.back")
+        copy.next = localized("onboarding.next")
+        copy.start = localized("onboarding.start")
+        copy.finish = localized("onboarding.finish")
+        copy.grant = localized("permissions.authorize")
+        #if DEBUG
+            let showsRestartButton = true
+        #else
+            let showsRestartButton = false
+        #endif
+        return OnboardConfiguration(
+            showsRestartButton: showsRestartButton,
+            locale: locale,
+            chromeCopy: copy)
+    }
+
+    private var steps: [OnboardStep] {
+        [
+            .welcome(
+                .init(
+                    title: localized("onboarding.title"),
+                    subtitle: localized("onboarding.welcome.help")
+                )),
+            .permissions(permissionsContent),
+            featureStep,
+            .preferences(
+                id: "generalPreferences",
+                .init(
+                    title: localized("onboarding.preferences.title"),
+                    subtitle: localized("onboarding.preferences.help"),
+                    items: generalPreferenceItems
+                )),
+            .complete(
+                .init(
+                    title: localized("onboarding.complete.title"),
+                    subtitle: localized("onboarding.complete.help")
+                )),
+        ]
+    }
+
+    private var permissionsContent: OnboardPermissionsContent {
+        OnboardPermissionsContent(
+            title: localized("onboarding.permissions.title"),
+            subtitle: localized("onboarding.permissions.help"),
+            items: [
+                OnboardPermissionItem(
+                    id: "accessibility",
+                    systemImage: "accessibility",
+                    title: permissionGuidance.accessibilityTitle,
+                    description: localized("onboarding.permissions.accessibility.detail"),
+                    isRequired: true,
+                    status: accessibilityStatus,
+                    onRequest: { [weak self] in
+                        self?.requestAccessibility()
+                    }
+                ),
+                OnboardPermissionItem(
+                    id: "finderExtension",
+                    systemImage: "puzzlepiece.extension",
+                    title: localized("settings.finder.actions"),
+                    description: localized("onboarding.permissions.finderExtension.detail"),
+                    isRequired: false,
+                    status: finderExtensionStatus,
+                    actionTitle: finderExtensionActionTitle,
+                    onRequest: { [weak self] in
+                        self?.requestFinderExtension()
+                    }
+                ),
+                OnboardPermissionItem(
+                    id: "systemEventsAutomation",
+                    systemImage: "gearshape.2",
+                    title: localized("permissions.systemEvents.title"),
+                    description: localized("onboarding.permissions.systemEvents.detail"),
+                    isRequired: false,
+                    status: systemEventsStatus,
+                    onRequest: { [weak self] in
+                        self?.requestSystemEventsAutomation()
+                    }
+                ),
+                OnboardPermissionItem(
+                    id: "finderAutomation",
+                    systemImage: "folder",
+                    title: localized("permissions.finderAutomation.title"),
+                    description: localized("onboarding.permissions.finderAutomation.detail"),
+                    isRequired: false,
+                    status: finderAutomationStatus,
+                    onRequest: { [weak self] in
+                        self?.requestFinderAutomation()
+                    }
+                ),
+            ],
+            allowsContinueWithoutRequired: true,
+            onRefresh: { [weak self] in
+                guard let self, self.isVisible else { return }
+                self.refreshPermissions()
+            }
+        )
+    }
+
+    private var accessibilityStatus: OnboardPermissionStatus {
+        switch memoryPanel.permissionStatus {
+        case .unchecked:
+            return AccessibilityTrust.isTrusted() ? .granted : .checking
+        case .automationUnchecked, .granted, .required(.automation):
+            return .granted
+        case .required(.accessibility):
+            return .notGranted
+        case .failed:
+            return AccessibilityTrust.isTrusted() ? .granted : .notGranted
+        }
+    }
+
+    private var finderExtensionStatus: OnboardPermissionStatus {
+        if finder.isEnabling { return .checking }
+        switch finder.state {
+        case .enabled:
+            return .granted
+        case .checking:
+            return .checking
+        case .unregistered, .disabled:
+            return .notGranted
+        case .missing:
+            return .denied(localized("finder.install.help"))
+        case .invalidConfiguration(let message):
+            return .denied(localized("finder.configuration.invalid") + " " + message)
+        case .failed(let message):
+            return .denied(message)
+        }
+    }
+
+    private var finderExtensionActionTitle: String? {
+        if finder.isEnabling { return nil }
+        switch finder.state {
+        case .unregistered, .disabled:
+            return localized("finder.enable")
+        case .missing:
+            return localized("finder.show.app")
+        case .invalidConfiguration:
+            return localized("finder.configuration.restore")
+        case .failed:
+            return localized("finder.retry")
+        case .checking, .enabled:
+            return nil
+        }
+    }
+
+    private var systemEventsStatus: OnboardPermissionStatus {
+        if memoryPanel.automationGranted == true {
+            return .granted
+        }
+        if case .granted = memoryPanel.permissionStatus {
+            return .granted
+        }
+        if isRequestingSystemEventsAutomation || memoryPanel.isCheckingPermissions || memoryPanel.isOpening {
+            return .checking
+        }
+        if memoryPanel.automationGranted == false {
+            return .notGranted
+        }
+        switch memoryPanel.permissionStatus {
+        case .unchecked:
+            return .checking
+        case .granted:
+            return .granted
+        case .required(.automation), .automationUnchecked, .required(.accessibility):
+            return .notGranted
+        case .failed(let message):
+            return .denied(message)
+        }
+    }
+
+    private var finderAutomationStatus: OnboardPermissionStatus {
+        if lifecycle.isActive(.finderPermissions) {
+            return .checking
+        }
+        switch finderAutomation.state {
+        case .unchecked, .required:
+            return .notGranted
+        case .checking:
+            return .checking
+        case .granted:
+            return .granted
+        case .failed(let message):
+            return .denied(message)
+        }
+    }
+
+    private var featureStep: OnboardStep {
+        let isFinderMissing: Bool
+        if case .missing = finder.state {
+            isFinderMissing = true
+        } else {
+            isFinderMissing = false
+        }
+        guard !isFinderMissing, let configuration = finder.configuration else {
+            return .custom(
+                id: "features",
+                OnboardCustomContent(
+                    title: localized("onboarding.finder.title"),
+                    subtitle: localized("onboarding.finder.help")
+                ) { [weak self] in
+                    OnboardingFinderErrorView(
+                        message: self?.finderStatusMessage ?? localized("finder.checking"),
+                        actionTitle: self?.finderRecoveryButtonTitle,
+                        isChecking: self?.isFinderChecking ?? true,
+                        onAction: { self?.handleFinderRecoveryAction() }
+                    )
+                }
+            )
+        }
+
+        let items = FinderAction.allCases.map { action in
+            OnboardPreferenceItem.toggle(
+                id: action.rawValue,
+                systemImage: featureSymbol(for: action),
+                title: featureTitle(for: action),
+                subtitle: featureErrorSubtitle(for: action),
+                isOn: configuration.isEnabled(action),
+                onChange: { [weak self] enabled in
+                    self?.toggleFinderAction(action, enabled: enabled)
+                }
+            )
+        }
+        return .preferences(
+            id: "features",
+            .init(
+                title: localized("onboarding.finder.title"),
+                subtitle: localized("onboarding.finder.help"),
+                items: items
+            )
+        )
+    }
+
+    private var generalPreferenceItems: [OnboardPreferenceItem] {
+        let loginStatus = loginItemService.status()
+        var items: [OnboardPreferenceItem] = [
+            .toggle(
+                id: "launchAtLogin",
+                systemImage: "power",
+                title: localized("login.launch"),
+                subtitle: loginStatus == .requiresApproval ? localized("login.pending") : nil,
+                isOn: loginStatus == .enabled || loginStatus == .requiresApproval,
+                onChange: { [weak self] enabled in
+                    self?.setLaunchAtLogin(enabled)
+                }
+            ),
+            .picker(
+                id: "language",
+                systemImage: "globe",
+                title: localized("language.label"),
+                subtitle: languagePreferences.selection != initialLanguage
+                    ? localized("language.restart.help")
+                    : nil,
+                options: ApplicationLanguage.allCases.map {
+                    OnboardPickerOption(
+                        id: $0.rawValue,
+                        title: $0 == .system ? localized("language.system") : $0.nativeName)
+                },
+                selection: languagePreferences.selection.rawValue,
+                onChange: { [weak self] rawValue in
+                    guard let self, let language = ApplicationLanguage(rawValue: rawValue) else { return }
+                    self.languagePreferences.select(language)
+                    self.windowController.update(steps: self.steps)
+                }
+            ),
+        ]
+
+        guard updates.isAvailable else { return items }
+
+        items.append(
+            .picker(
+                id: "updateCheckSchedule",
+                systemImage: "arrow.triangle.2.circlepath",
+                title: localized("update.schedule.title"),
+                options: UpdateCheckSchedule.allCases.map {
+                    OnboardPickerOption(id: $0.rawValue, title: Self.updateScheduleTitle($0))
+                },
+                selection: updates.checkSchedule.rawValue,
+                onChange: { [weak self] rawValue in
+                    guard let self, !self.lifecycle.terminationRequested,
+                        let schedule = UpdateCheckSchedule(rawValue: rawValue)
+                    else { return }
+                    let wasNever = self.updates.checkSchedule == .never
+                    self.updates.setCheckSchedule(schedule)
+                    if wasNever != (schedule == .never) {
+                        self.windowController.update(steps: self.steps)
+                    }
+                }
+            )
+        )
+
+        if updates.checkSchedule != .never {
+            items.append(
+                .toggle(
+                    id: "automaticallyInstallsUpdates",
+                    systemImage: "arrow.down.circle",
+                    title: localized("update.autoInstall.title"),
+                    isOn: updates.automaticallyInstallsUpdates,
+                    onChange: { [weak self] enabled in
+                        guard let self, !self.lifecycle.terminationRequested else { return }
+                        self.updates.setAutomaticallyInstallsUpdates(enabled)
+                        if self.updates.automaticallyInstallsUpdates != enabled {
+                            self.windowController.update(steps: self.steps)
+                        }
+                    }
+                )
+            )
+        }
+
+        return items
+    }
+
+    private func requestAccessibility() {
         guard !lifecycle.terminationRequested else { return }
-        switch step {
-        case .preferences: step = .finder
-        case .finder: step = .permissions
-        case .permissions: step = .welcome
-        case .welcome, .complete: return
-        }
-        render()
-        didChangeStep(step)
-    }
-
-}
-
-private final class OnboardingDocumentView: NSView {
-    override var isFlipped: Bool { true }
-}
-
-@MainActor
-private final class OnboardingNextButton: NSButton {
-    var isPrimary = true
-    // The native circular bezel adds alignment insets even when its border is hidden.
-    override var alignmentRectInsets: NSEdgeInsets { NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 0) }
-
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        updateBackground()
-    }
-
-    func updateBackground() {
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.backgroundColor = (isPrimary ? NSColor.labelColor : NSColor.controlBackgroundColor).cgColor
+        permissionGuidance.showAccessibility(owner: .onboarding) { [weak self] in
+            self?.permissionGranted()
         }
     }
-}
 
-@MainActor
-private final class OnboardingIntroView: NSView {
-    private var task: Task<Void, Never>?
-    private let icon = CALayer()
-    private let particles = CALayer()
-
-    init(frame: NSRect, image: NSImage) {
-        super.init(frame: frame)
-        wantsLayer = true
-        let size: CGFloat = 136
-        let origin = CGPoint(x: (bounds.width - size) / 2, y: bounds.height * 0.61 - size / 2)
-        icon.frame = CGRect(origin: origin, size: CGSize(width: size, height: size))
-        // Request enough pixels for Retina rendering and the brief scale overshoot.
-        var rect = CGRect(x: 0, y: 0, width: 512, height: 512)
-        icon.contentsScale = 2
-        icon.contents = image.cgImage(forProposedRect: &rect, context: nil, hints: nil)
-        icon.contentsGravity = .resizeAspect
-        particles.frame = bounds
-        layer?.addSublayer(icon)
-        layer?.addSublayer(particles)
-        setAccessibilityElement(false)
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { nil }
-
-    isolated deinit { task?.cancel() }
-
-    func play(completion: @escaping @MainActor () -> Void) {
-        let scale = CAKeyframeAnimation(keyPath: "transform.scale")
-        scale.values = [0.12, 1.09, 1, 1.06, 0.96, 1.12]
-        scale.keyTimes = [0, 0.44, 0.58, 0.87, 0.94, 1]
-        let shake = CAKeyframeAnimation(keyPath: "transform.rotation.z")
-        shake.values = [0, 0, -0.087, 0.087, -0.122, 0.122, -0.052, 0]
-        shake.keyTimes = [0, 0.58, 0.66, 0.73, 0.80, 0.87, 0.94, 1]
-        let group = CAAnimationGroup()
-        group.animations = [scale, shake]
-        group.duration = 1.18
-        icon.add(group, forKey: "entrance")
-        task = Task { @MainActor [weak self] in
-            do {
-                try await Task.sleep(for: .milliseconds(1180))
+    private func requestFinderExtension() {
+        guard !lifecycle.terminationRequested else { return }
+        switch finder.state {
+        case .unregistered, .disabled:
+            guard let enableTask = finder.startEnabling() else { return }
+            let sessionToken = beginGuidanceSession()
+            permissionGuidance.close(for: .onboarding)
+            windowController.update(steps: steps)
+            Task { [weak self] in
+                await enableTask.value
+                guard let self, !self.lifecycle.terminationRequested else { return }
+                self.windowController.update(steps: self.steps)
+                guard self.isGuidanceSessionValid(sessionToken) else { return }
+                switch self.finder.state {
+                case .disabled, .unregistered:
+                    self.permissionGuidance.showFinderExtension(owner: .onboarding) { [weak self] in
+                        self?.permissionGranted()
+                    }
+                default:
+                    break
+                }
+            }
+        case .invalidConfiguration:
+            guard !finder.isBusy else { return }
+            confirmRestoreFinderConfiguration()
+        case .failed:
+            guard !finder.isBusy else { return }
+            Task { [weak self] in
                 guard let self else { return }
-                self.burst()
-                try await Task.sleep(for: .milliseconds(500))
-                completion()
-            } catch is CancellationError {
-                // Closing or suspending the window cancels the opening timeline.
-            } catch { preconditionFailure("Unexpected onboarding animation error: \(error)") }
+                await self.finder.refresh()
+                guard !self.lifecycle.terminationRequested else { return }
+                self.windowController.update(steps: self.steps)
+            }
+        case .missing:
+            finder.showApplication()
+        case .checking, .enabled:
+            break
         }
     }
 
-    func cancel() {
-        task?.cancel()
-        task = nil
-        icon.removeAllAnimations()
-        for shard in particles.sublayers ?? [] { shard.removeAllAnimations() }
-        removeFromSuperview()
-    }
-
-    private func burst() {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        icon.isHidden = true
-        for y in 0..<4 {
-            for x in 0..<4 {
-                let shard = CALayer()
-                shard.contents = icon.contents
-                shard.contentsRect = CGRect(x: CGFloat(x) / 4, y: CGFloat(y) / 4, width: 0.25, height: 0.25)
-                shard.frame = CGRect(
-                    x: icon.frame.minX + CGFloat(x) * 34,
-                    y: icon.frame.maxY - CGFloat(y + 1) * 34, width: 34, height: 34)
-                particles.addSublayer(shard)
-                let move = CABasicAnimation(keyPath: "position")
-                move.fromValue = shard.position
-                move.toValue = CGPoint(
-                    x: shard.position.x + (CGFloat(x) - 1.5) * 98,
-                    y: shard.position.y - (CGFloat(y) - 1.5) * 92)
-                let fade = CABasicAnimation(keyPath: "opacity")
-                fade.fromValue = 1
-                fade.toValue = 0
-                let spin = CABasicAnimation(keyPath: "transform.rotation.z")
-                spin.fromValue = 0
-                spin.toValue = Double(x - y) * 0.28
-                let group = CAAnimationGroup()
-                group.animations = [move, fade, spin]
-                group.duration = 0.5
-                group.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                shard.opacity = 0
-                shard.add(group, forKey: "scatter")
+    private func requestSystemEventsAutomation() {
+        guard !lifecycle.terminationRequested, !isRequestingSystemEventsAutomation,
+            !memoryPanel.isOpening, !memoryPanel.isCheckingPermissions
+        else { return }
+        let sourceWindow = window
+        isRequestingSystemEventsAutomation = true
+        let sessionToken = beginGuidanceSession()
+        permissionGuidance.close(for: .onboarding)
+        windowController.update(steps: steps)
+        Task { [weak self] in
+            guard let self else { return }
+            defer { self.isRequestingSystemEventsAutomation = false }
+            do {
+                try await self.memoryPanel.requestAutomationPermission()
+                self.isRequestingSystemEventsAutomation = false
+                guard !self.lifecycle.terminationRequested else { return }
+                self.windowController.update(steps: self.steps)
+                guard self.isGuidanceSessionValid(sessionToken) else { return }
+                if self.memoryPanel.automationGranted == false {
+                    self.permissionGuidance.showAutomation(
+                        targetBundleIdentifier: AutomationTarget.systemEvents.rawValue,
+                        targetAppName: AutomationTarget.systemEvents.targetAppName,
+                        owner: .onboarding,
+                        knownDenied: true
+                    ) { [weak self] in
+                        self?.permissionGranted()
+                    }
+                }
+            } catch CocoaError.userCancelled {
+                self.isRequestingSystemEventsAutomation = false
+                if !self.lifecycle.terminationRequested {
+                    self.windowController.update(steps: self.steps)
+                }
+            } catch {
+                self.isRequestingSystemEventsAutomation = false
+                guard !self.lifecycle.terminationRequested else { return }
+                self.windowController.update(steps: self.steps)
+                guard self.isGuidanceSessionValid(sessionToken) else { return }
+                self.presentError(error, sourceWindow)
             }
         }
-        CATransaction.commit()
+    }
+
+    private func requestFinderAutomation() {
+        guard lifecycle.begin(.finderPermissions) else { return }
+        let sourceWindow = window
+        let sessionToken = beginGuidanceSession()
+        permissionGuidance.close(for: .onboarding)
+        windowController.update(steps: steps)
+        Task { [weak self, lifecycle] in
+            var didEnd = false
+            let endOperation = {
+                guard !didEnd else { return }
+                didEnd = true
+                lifecycle.end(.finderPermissions)
+            }
+            defer { endOperation() }
+            guard let self else { return }
+            do {
+                try await self.finderAutomation.request()
+                endOperation()
+                guard !self.lifecycle.terminationRequested else { return }
+                self.windowController.update(steps: self.steps)
+                guard self.isGuidanceSessionValid(sessionToken) else { return }
+                if self.finderAutomation.state == .required {
+                    self.permissionGuidance.showAutomation(
+                        targetBundleIdentifier: AutomationTarget.finder.rawValue,
+                        targetAppName: AutomationTarget.finder.targetAppName,
+                        owner: .onboarding
+                    ) { [weak self] in
+                        self?.permissionGranted()
+                    }
+                }
+            } catch {
+                endOperation()
+                if !self.lifecycle.terminationRequested {
+                    self.windowController.update(steps: self.steps)
+                }
+                guard self.lifecycle.shouldPresentUserActionError(error),
+                    self.isGuidanceSessionValid(sessionToken)
+                else { return }
+                self.presentError(error, sourceWindow)
+            }
+        }
+    }
+
+    private func toggleFinderAction(_ action: FinderAction, enabled: Bool) {
+        guard !lifecycle.terminationRequested else {
+            windowController.update(steps: steps)
+            return
+        }
+        let sourceWindow = window
+        do {
+            try finder.setEnabled(enabled, for: action)
+            windowController.update(steps: steps)
+        } catch {
+            // Reconcile the kit's optimistic toggle override when persistence fails.
+            windowController.update(steps: steps)
+            presentError(error, sourceWindow)
+        }
+    }
+
+    private func setLaunchAtLogin(_ enabled: Bool) {
+        guard !lifecycle.terminationRequested else {
+            windowController.update(steps: steps)
+            return
+        }
+        let sourceWindow = window
+        do {
+            if enabled {
+                try loginItemService.register()
+            } else {
+                try loginItemService.unregister()
+            }
+            let status = loginItemService.status()
+            if status == .requiresApproval { loginItemService.openSystemSettings() }
+            windowController.update(steps: steps)
+        } catch {
+            // Reconcile the kit's optimistic toggle override if registration fails.
+            windowController.update(steps: steps)
+            presentError(error, sourceWindow)
+        }
+    }
+
+    private func confirmRestoreFinderConfiguration() {
+        guard !lifecycle.terminationRequested else { return }
+        let alert = NSAlert()
+        alert.messageText = localized("finder.configuration.restore")
+        alert.informativeText = localized("finder.configuration.restore.help")
+        alert.addButton(withTitle: localized("finder.configuration.restore"))
+        alert.addButton(withTitle: localized("cancel"))
+        let runRestore = { [weak self] (response: NSApplication.ModalResponse) in
+            guard response == .alertFirstButtonReturn else { return }
+            Task {
+                guard let self, !self.lifecycle.terminationRequested else { return }
+                await self.finder.restoreConfiguration()
+                guard !self.lifecycle.terminationRequested else { return }
+                self.windowController.update(steps: self.steps)
+            }
+        }
+        if let window, window.isVisible {
+            alert.beginSheetModal(for: window, completionHandler: runRestore)
+        } else {
+            runRestore(alert.runModal())
+        }
+    }
+
+    private func handleFinderRecoveryAction() {
+        switch finder.state {
+        case .invalidConfiguration:
+            confirmRestoreFinderConfiguration()
+        case .failed:
+            Task {
+                guard !lifecycle.terminationRequested else { return }
+                await finder.refresh()
+                guard !lifecycle.terminationRequested else { return }
+                windowController.update(steps: steps)
+            }
+        case .missing:
+            finder.showApplication()
+        case .unregistered, .disabled:
+            requestFinderExtension()
+        case .checking, .enabled:
+            break
+        }
+    }
+
+    private var isFinderChecking: Bool {
+        if finder.isBusy { return true }
+        if case .checking = finder.state { return true }
+        return false
+    }
+
+    private var finderStatusMessage: String? {
+        switch finder.state {
+        case .missing: localized("finder.missing") + "\n" + localized("finder.install.help")
+        case .invalidConfiguration(let message): localized("finder.configuration.invalid") + "\n" + message
+        case .failed(let message): message
+        case .checking: localized("finder.checking")
+        case .unregistered: localized("finder.unregistered")
+        case .disabled: localized("finder.disabled")
+        case .enabled: nil
+        }
+    }
+
+    private var finderRecoveryButtonTitle: String? {
+        switch finder.state {
+        case .invalidConfiguration: localized("finder.configuration.restore")
+        case .failed: localized("finder.retry")
+        case .missing: localized("finder.show.app")
+        case .unregistered, .disabled: localized("finder.enable")
+        case .checking, .enabled: nil
+        }
+    }
+
+    private func featureTitle(for action: FinderAction) -> String {
+        switch action {
+        case .airDrop: localized("finder.airdrop.toggle")
+        case .terminal: localized("finder.terminal.toggle")
+        case .copyPath: localized("finder.copyPath.toggle")
+        case .move: localized("finder.move.toggle")
+        case .newTextFile: localized("finder.newTextFile.toggle")
+        }
+    }
+
+    private func featureSymbol(for action: FinderAction) -> String {
+        switch action {
+        case .airDrop: "wave.3.right"
+        case .terminal: "apple.terminal"
+        case .copyPath: "doc.on.doc"
+        case .move: "tray.and.arrow.down"
+        case .newTextFile: "square.and.pencil"
+        }
+    }
+
+    private func featureErrorSubtitle(for action: FinderAction) -> String? {
+        if action.usesSignedActionURL, let error = finder.actionAuthorizationError {
+            return error
+        }
+        if action == .newTextFile, let error = finder.newTextFileAuthorizationError {
+            return error
+        }
+        return nil
+    }
+
+    private static func updateScheduleTitle(_ schedule: UpdateCheckSchedule) -> String {
+        switch schedule {
+        case .onLaunch: localized("update.schedule.onLaunch")
+        case .daily: localized("update.schedule.daily")
+        case .weekly: localized("update.schedule.weekly")
+        case .monthly: localized("update.schedule.monthly")
+        case .never: localized("update.schedule.never")
+        }
+    }
+}
+
+private struct OnboardingFinderErrorView: View {
+    let message: String
+    let actionTitle: String?
+    let isChecking: Bool
+    let onAction: @MainActor () -> Void
+
+    var body: some View {
+        VStack(spacing: 14) {
+            if isChecking {
+                ProgressView()
+                    .controlSize(.regular)
+            } else {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 26, weight: .semibold))
+                    .foregroundStyle(.orange)
+            }
+
+            Text(message)
+                .font(.system(size: 13))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if let actionTitle {
+                Button(actionTitle) {
+                    onAction()
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.regular)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(18)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(Color.primary.opacity(0.05))
+        )
     }
 }

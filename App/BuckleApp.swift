@@ -16,15 +16,17 @@ enum BuckleApp {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let finderExtension = FinderExtensionController()
+    private let finderAutomation = FinderAutomationPermission()
     private let lifecycle = ApplicationLifecycle()
     private lazy var mouseReset = MouseResetController(lifecycle: lifecycle)
     private lazy var menuBarRestart = MenuBarRestartController(lifecycle: lifecycle)
     private lazy var dock = DockMiddleClickController(lifecycle: lifecycle)
     private lazy var finderActions = FinderActionService(lifecycle: lifecycle)
-    private let permissionGuidance = PermissionGuidance()
+    private let permissionGuidance = PermissionGuidance(accessibilityGranted: { AccessibilityTrust.isTrusted() })
     private lazy var settings = ApplicationSettingsWindowController(
         memoryPanel: systemMemoryPanel, finder: finderExtension,
-        updates: updates, lifecycle: lifecycle, permissionGuidance: permissionGuidance, dock: dock)
+        updates: updates, lifecycle: lifecycle, permissionGuidance: permissionGuidance,
+        finderAutomation: finderAutomation, dock: dock)
     private lazy var statusMenu = StatusMenuController(
         memoryPanel: systemMemoryPanel, mouseReset: mouseReset,
         menuBarRestart: menuBarRestart, finder: finderExtension, lifecycle: lifecycle, dock: dock,
@@ -51,6 +53,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         ownsApplicationState = true
+        permissionGuidance.registerFinderExtensionProbe { [finderExtension] in
+            switch await finderExtension.probeExtensionStatus() {
+            case .enabled: .enabled
+            case .disabled: .disabled
+            case .unavailable(let reason): .unavailable(reason)
+            }
+        }
         dock.onDrained = { [weak self] in
             guard let self, self.lifecycle.isActive(.dockClick) else { return }
             self.lifecycle.end(.dockClick)
@@ -131,8 +140,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { await finderExtension.refresh() }
         Task { await systemMemoryPanel.refreshPermissions() }
         settings.refresh()
-        if onboardingWindow?.window?.isVisible == true, onboardingWindow?.step == .permissions {
-            settings.refreshOnboardingPermissions()
+        if onboardingWindow?.isVisible == true, onboardingWindow?.step == .permissions {
+            onboardingWindow?.refreshPermissions()
         }
     }
 
@@ -193,14 +202,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if onboardingWindow == nil {
             onboardingWindow = OnboardingWindowController(
                 lifecycle: lifecycle,
-                rows: { [settings] in settings.onboardingRows(for: $0) },
-                didChangeStep: { [weak self] step in
-                    guard let self, step == .permissions, !self.lifecycle.terminationRequested else { return }
-                    self.settings.refreshOnboardingPermissions()
-                },
+                memoryPanel: systemMemoryPanel,
+                finderAutomation: finderAutomation,
+                finder: finderExtension,
+                updates: updates,
+                dock: dock,
+                permissionGuidance: permissionGuidance,
                 didDismiss: { [weak self] in
                     self?.onboardingState.dismiss()
-                    self?.permissionGuidance.close()
+                    self?.permissionGuidance.close(for: .onboarding)
                 },
                 didComplete: { [weak self] in
                     guard let self, !self.lifecycle.terminationRequested else { return }

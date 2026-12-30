@@ -138,12 +138,10 @@
 "onboarding.finder.help" = "Elige las acciones que quieres en el menú contextual de Finder. Podrás cambiarlas desde el icono de Buckle en la barra de menús.";
 "onboarding.preferences.title" = "Unos últimos ajustes";
 "onboarding.preferences.help" = "Elige cómo se inicia Buckle y cómo busca actualizaciones. Los cambios se aplican de inmediato.";
-"onboarding.menu.help" = "Buckle se ejecuta en la barra de menús. Al cerrar esta ventana, la app sigue funcionando. Puedes abrir Ajustes desde allí cuando lo necesites.";
 "onboarding.next" = "Continuar";
 "onboarding.start" = "Empezar la configuración";
 "onboarding.back" = "Atrás";
 "onboarding.finish" = "Empezar a usar Buckle";
-"onboarding.updates.disabled" = "La búsqueda de actualizaciones no está disponible en esta compilación.";
 "login.pending" = "Esperando aprobación en Ajustes del Sistema.";
 "onboarding.complete.title" = "Configuración completada";
 "onboarding.complete.help" = "Tus opciones se han guardado. Abre el menú de Buckle para empezar a usarlo o cambiar los ajustes en cualquier momento.";
@@ -175,3 +173,7 @@
 "settings.window.title" = "Ajustes de Buckle";
 "update.autoInstall.title" = "Instalar actualizaciones automáticamente";
 "update.autoInstall.help" = "Instalar automáticamente las actualizaciones descargadas en segundo plano";
+"onboarding.permissions.accessibility.detail" = "Permite cerrar apps con clic central en el Dock, trasladar archivos en Finder y abrir la ventana de memoria.";
+"onboarding.permissions.finderExtension.detail" = "Añade AirDrop, Abrir en Terminal, Copiar ruta y más al menú contextual de Finder.";
+"onboarding.permissions.systemEvents.detail" = "Activa el atajo nativo de traslado de Finder y abre la ventana de memoria del sistema.";
+"onboarding.permissions.finderAutomation.detail" = "Confirma la carpeta de destino antes de trasladar archivos en Finder.";
