@@ -59,7 +59,7 @@ actor FinderMoveRunner {
     private let run: @Sendable ([String]) async throws -> String
 
     init(
-        accessibilityGranted: @escaping @Sendable () -> Bool = { AXIsProcessTrusted() },
+        accessibilityGranted: @escaping @Sendable () -> Bool = { AccessibilityTrust.isTrusted() },
         automationGranted: @escaping @Sendable (AutomationTarget) async throws -> Bool = FinderMoveRunner
             .defaultAutomationGranted,
         run: @escaping @Sendable ([String]) async throws -> String = { arguments in

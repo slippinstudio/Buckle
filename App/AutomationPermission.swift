@@ -14,6 +14,17 @@ enum AutomationTarget: String, CaseIterable, Sendable {
         }
     }
 
+    var targetAppName: String {
+        switch self {
+        case .finder:
+            NSWorkspace.shared.urlForApplication(withBundleIdentifier: rawValue).map {
+                FileManager.default.displayName(atPath: $0.path)
+            } ?? "Finder"
+        case .systemEvents:
+            "System Events"
+        }
+    }
+
     func permissionGranted(requestPermission: Bool) throws -> Bool {
         var target = AEAddressDesc()
         let result = rawValue.withCString {

@@ -25,6 +25,9 @@
 		"BE830A4824D04C6198B95201" = { "isa" = "PBXFileReference"; "path" = "App/Core/OnboardingState.swift"; "lastKnownFileType" = "sourcecode.swift"; "sourceTree" = "<group>"; };
 		"BE830A4824D04C6198B95202" = { "isa" = "PBXBuildFile"; "fileRef" = "BE830A4824D04C6198B95201"; };
 
+		"A1B2C3D4E5F6478990123401" = { "isa" = "PBXFileReference"; "path" = "App/Core/AccessibilityTrust.swift"; "lastKnownFileType" = "sourcecode.swift"; "sourceTree" = "<group>"; };
+		"A1B2C3D4E5F6478990123402" = { "isa" = "PBXBuildFile"; "fileRef" = "A1B2C3D4E5F6478990123401"; };
+
 		"9C42663100A14DDD97C55A01" = {
             "isa" = "PBXFileReference";
             "path" = "App/AutomationPermission.swift";
@@ -108,6 +111,36 @@
 		"22257A4EAAE14964BFE66D9C" = {
 			"isa" = "PBXBuildFile";
 			"fileRef" = "BBEC9378AF0A44F29E92F6B3";
+		};
+		"C1D2E3F4A5B6478990123401" = {
+			"isa" = "PBXFileReference";
+			"path" = "App/Resources/GrantKit-LICENSE.txt";
+			"lastKnownFileType" = "text";
+			"sourceTree" = "<group>";
+		};
+		"C1D2E3F4A5B6478990123402" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "C1D2E3F4A5B6478990123401";
+		};
+		"C1D2E3F4A5B6478990123403" = {
+			"isa" = "PBXFileReference";
+			"path" = "App/Resources/GrantKit-NOTICE.txt";
+			"lastKnownFileType" = "text";
+			"sourceTree" = "<group>";
+		};
+		"C1D2E3F4A5B6478990123404" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "C1D2E3F4A5B6478990123403";
+		};
+		"C1D2E3F4A5B6478990123405" = {
+			"isa" = "PBXFileReference";
+			"path" = "App/Resources/OnboardKit-LICENSE.txt";
+			"lastKnownFileType" = "text";
+			"sourceTree" = "<group>";
+		};
+		"C1D2E3F4A5B6478990123406" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "C1D2E3F4A5B6478990123405";
 		};
 		"52FAB07EF0CC4158831DA36D" = {
 			"isa" = "PBXFileReference";
@@ -200,7 +233,11 @@
 				"4651BFF343DCFD6C5BEAFE25",
 				"BE830A4824D04C6198B95203",
 				"BE830A4824D04C6198B95201",
+				"A1B2C3D4E5F6478990123401",
 				"BBEC9378AF0A44F29E92F6B3",
+				"C1D2E3F4A5B6478990123401",
+				"C1D2E3F4A5B6478990123403",
+				"C1D2E3F4A5B6478990123405",
 				"52FAB07EF0CC4158831DA36D",
 				"B6BFBDF027AC4292B62A85B4",
 				"221AA94EA7E3440EAC036D2F",
@@ -653,6 +690,9 @@
 			"buildActionMask" = "2147483647";
 			"files" = (
 				"22257A4EAAE14964BFE66D9C",
+				"C1D2E3F4A5B6478990123402",
+				"C1D2E3F4A5B6478990123404",
+				"C1D2E3F4A5B6478990123406",
 				"252BFC86C59C24C827D3C8D6",
 				"114E65961544727AD4172E65",
 				"1D849538782218097882FFDD",
@@ -847,6 +887,7 @@
 				"18EAAFF478B6BE87715C1BC3",
 				"BE830A4824D04C6198B95204",
 				"BE830A4824D04C6198B95202",
+				"A1B2C3D4E5F6478990123402",
 				"21DF317BF8064CB995A4BFC8",
 				"5EF9525844AC450A9ACDD7EC",
 				"002D9F3401934C08B6BF57AF",

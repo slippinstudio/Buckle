@@ -54,7 +54,7 @@ final class DockMiddleClickController {
 
     init(
         lifecycle: ApplicationLifecycle, defaults: UserDefaults = .standard,
-        accessibilityGranted: @escaping () -> Bool = { AXIsProcessTrusted() },
+        accessibilityGranted: @escaping () -> Bool = { AccessibilityTrust.isTrusted() },
         confirmation: any DockQuitConfirming = DockForceQuitConfirmation(),
         createTap: @escaping (CGEventMask, CGEventTapCallBack, UnsafeMutableRawPointer) -> CFMachPort? = {
             CGEvent.tapCreate(
@@ -410,7 +410,7 @@ final class DockMiddleClickController {
     }
 
     nonisolated private static func snapshot(at point: CGPoint?) -> DockTileSnapshot? {
-        guard AXIsProcessTrusted(), let point else { return nil }
+        guard AccessibilityTrust.isTrusted(), let point else { return nil }
         let sampledAt = ProcessInfo.processInfo.systemUptime
         guard let dock = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first
         else { return nil }

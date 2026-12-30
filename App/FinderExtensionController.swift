@@ -15,11 +15,25 @@ final class FinderExtensionController {
     private(set) var actionAuthorizationError: String?
     private(set) var newTextFileAuthorizationError: String?
     private(set) var isBusy = false
+    private(set) var isEnabling = false
     @ObservationIgnored private let configurationStore: () throws -> FinderConfigurationStore
+    @ObservationIgnored private let stateReader: (@MainActor () async throws -> State)?
+    @ObservationIgnored private let enableHandler: (@MainActor () async throws -> State)?
+    @ObservationIgnored private let showApplicationHandler: @MainActor () -> Void
     @ObservationIgnored private let language = Bundle.main.preferredLocalizations.first
 
-    init(configurationStore: @escaping () throws -> FinderConfigurationStore = FinderConfigurationStore.standard) {
+    init(
+        configurationStore: @escaping () throws -> FinderConfigurationStore = FinderConfigurationStore.standard,
+        stateReader: (@MainActor () async throws -> State)? = nil,
+        enableHandler: (@MainActor () async throws -> State)? = nil,
+        showApplicationHandler: @escaping @MainActor () -> Void = {
+            NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
+        }
+    ) {
         self.configurationStore = configurationStore
+        self.stateReader = stateReader
+        self.enableHandler = enableHandler
+        self.showApplicationHandler = showApplicationHandler
     }
 
     private var extensionURL: URL {
@@ -30,9 +44,9 @@ final class FinderExtensionController {
         guard !isBusy else { return }
         isBusy = true
         defer { isBusy = false }
-        configuration = nil
-        actionAuthorizationError = nil
-        newTextFileAuthorizationError = nil
+        var loadedConfiguration: FinderConfiguration?
+        var nextActionAuthorizationError: String?
+        var nextNewTextFileAuthorizationError: String?
         do {
             do {
                 let store = try configurationStore()
@@ -42,25 +56,36 @@ final class FinderExtensionController {
                     loaded.language = language
                     try store.save(loaded)
                 }
-                configuration = loaded
+                loadedConfiguration = loaded
                 if Self.usesActionKey(loaded) {
                     do { try store.prepareActionKey() } catch {
-                        actionAuthorizationError = localizedFormat(
+                        nextActionAuthorizationError = localizedFormat(
                             "finder.action.authorization.failed", error.localizedDescription)
                     }
                 }
                 if loaded.newTextFileEnabled {
                     do { try store.prepareNewTextFileKey() } catch {
-                        newTextFileAuthorizationError = localizedFormat(
+                        nextNewTextFileAuthorizationError = localizedFormat(
                             "finder.newTextFile.authorization.failed", error.localizedDescription)
                     }
                 }
             } catch let error as DecodingError {
+                configuration = nil
+                actionAuthorizationError = nil
+                newTextFileAuthorizationError = nil
                 state = .invalidConfiguration(error.localizedDescription)
                 return
             }
+            configuration = loadedConfiguration
+            actionAuthorizationError = nextActionAuthorizationError
+            newTextFileAuthorizationError = nextNewTextFileAuthorizationError
             state = try await readState()
         } catch {
+            if loadedConfiguration == nil {
+                configuration = nil
+                actionAuthorizationError = nil
+                newTextFileAuthorizationError = nil
+            }
             state = .failed(error.localizedDescription)
         }
     }
@@ -93,15 +118,36 @@ final class FinderExtensionController {
         FinderAction.allCases.contains { $0.usesSignedActionURL && configuration.isEnabled($0) }
     }
 
-    func enable() async {
-        guard !isBusy else { return }
+    func startEnabling() -> Task<Void, Never>? {
+        guard !isBusy else { return nil }
         isBusy = true
-        defer { isBusy = false }
+        isEnabling = true
+        return Task { @MainActor in
+            defer {
+                isEnabling = false
+                isBusy = false
+            }
+            await performEnable()
+        }
+    }
+
+    @discardableResult
+    func enable() async -> Bool {
+        guard let task = startEnabling() else { return false }
+        await task.value
+        return true
+    }
+
+    private func performEnable() async {
         do {
-            _ = try await CommandRunner.run("/usr/bin/pluginkit", arguments: ["-a", extensionURL.path])
-            _ = try await CommandRunner.run(
-                "/usr/bin/pluginkit", arguments: ["-e", "use", "-i", FinderIntegration.identifier])
-            state = try await readState()
+            if let enableHandler {
+                state = try await enableHandler()
+            } else {
+                _ = try await CommandRunner.run("/usr/bin/pluginkit", arguments: ["-a", extensionURL.path])
+                _ = try await CommandRunner.run(
+                    "/usr/bin/pluginkit", arguments: ["-e", "use", "-i", FinderIntegration.identifier])
+                state = try await readState()
+            }
         } catch { state = .failed(error.localizedDescription) }
     }
 
@@ -109,11 +155,30 @@ final class FinderExtensionController {
         FIFinderSyncController.showExtensionManagementInterface()
     }
 
+    enum ExtensionProbeResult: Equatable, Sendable {
+        case enabled
+        case disabled
+        case unavailable(String)
+    }
+
     func showApplication() {
-        NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
+        showApplicationHandler()
+    }
+
+    func probeExtensionStatus() async -> ExtensionProbeResult {
+        do {
+            switch try await readState() {
+            case .enabled: return .enabled
+            case .missing: return .unavailable(localized("finder.install.help"))
+            case .checking, .unregistered, .disabled, .invalidConfiguration, .failed: return .disabled
+            }
+        } catch {
+            return .unavailable(error.localizedDescription)
+        }
     }
 
     private func readState() async throws -> State {
+        if let stateReader { return try await stateReader() }
         guard FileManager.default.fileExists(atPath: extensionURL.path) else { return .missing }
         let output = try await CommandRunner.run(
             "/usr/bin/pluginkit",

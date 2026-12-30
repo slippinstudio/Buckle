@@ -9,17 +9,16 @@ let package = Package(
         .library(name: "BucklePermissionSupport", type: .static, targets: ["BucklePermissionSupport"]),
     ],
     dependencies: [
-        .package(
-            url: "https://github.com/jaywcjlove/PermissionFlow.git",
-            revision: "65434c9ae04dba97cf52c1dffbe3e4e62b547c82")
+        .package(url: "https://github.com/slippinstudio/GrantKit.git", exact: "1.0.4"),
+        .package(url: "https://github.com/slippinstudio/OnboardKit.git", exact: "1.0.3"),
     ],
     targets: [
         .target(name: "BuckleCore", path: "App/Core"),
         .target(
             name: "BucklePermissionSupport",
             dependencies: [
-                .product(name: "PermissionFlow", package: "PermissionFlow"),
-                .product(name: "SystemSettingsKit", package: "PermissionFlow"),
+                .product(name: "GrantKit", package: "GrantKit"),
+                .product(name: "OnboardKit", package: "OnboardKit"),
             ],
             path: "Support/PermissionGuidance"),
         .testTarget(name: "BuckleCoreTests", dependencies: ["BuckleCore"], path: "Tests/BuckleCoreTests"),

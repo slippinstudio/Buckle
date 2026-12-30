@@ -230,8 +230,8 @@ private final class NativeMemoryPanelOperations: SystemMemoryPanelOperations {
     }
 
     func permissions(_ check: MemoryPanelPermissionCheck) async throws -> MemoryPanelPermissions {
-        // Accessibility guidance is owned by PermissionFlow, not an additional system trust prompt.
-        let accessibility = AXIsProcessTrusted()
+        // Accessibility guidance is owned by PermissionGuidance, not an additional system trust prompt.
+        let accessibility = AccessibilityTrust.isTrusted()
         let probe = AutomationPermissionProbe.shared
         let automation: Bool? =
             switch check {
