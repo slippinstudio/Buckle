@@ -2,8 +2,10 @@
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-31
+
 ### Improved
-- Adopted GrantKit and OnboardKit for permission guidance and first-run onboarding, including macOS 27.3+ Accessibility support.
+- Adopted `GrantKit 1.0.4` and `OnboardKit 1.0.5` for permission guidance and first-run onboarding, including macOS 27.3+ Accessibility support.
 
 ### Fixed
 - Removed the Input Monitoring prompt for Dock middle-click quitting. The feature reports an unavailable status if the event filter cannot start.
