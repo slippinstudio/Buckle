@@ -10,7 +10,7 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/slippinstudio/GrantKit.git", exact: "1.0.4"),
-        .package(url: "https://github.com/slippinstudio/OnboardKit.git", exact: "1.0.3"),
+        .package(url: "https://github.com/slippinstudio/OnboardKit.git", exact: "1.0.5"),
     ],
     targets: [
         .target(name: "BuckleCore", path: "App/Core"),

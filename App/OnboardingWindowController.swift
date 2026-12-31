@@ -248,7 +248,7 @@ final class OnboardingWindowController {
             items: [
                 OnboardPermissionItem(
                     id: "accessibility",
-                    systemImage: "accessibility",
+                    icon: .system("accessibility"),
                     title: permissionGuidance.accessibilityTitle,
                     description: localized("onboarding.permissions.accessibility.detail"),
                     isRequired: true,
@@ -259,7 +259,7 @@ final class OnboardingWindowController {
                 ),
                 OnboardPermissionItem(
                     id: "finderExtension",
-                    systemImage: "puzzlepiece.extension",
+                    icon: .system("puzzlepiece.extension"),
                     title: localized("settings.finder.actions"),
                     description: localized("onboarding.permissions.finderExtension.detail"),
                     isRequired: false,
@@ -271,7 +271,7 @@ final class OnboardingWindowController {
                 ),
                 OnboardPermissionItem(
                     id: "systemEventsAutomation",
-                    systemImage: "gearshape.2",
+                    icon: .system("gearshape.2"),
                     title: localized("permissions.systemEvents.title"),
                     description: localized("onboarding.permissions.systemEvents.detail"),
                     isRequired: false,
@@ -282,7 +282,7 @@ final class OnboardingWindowController {
                 ),
                 OnboardPermissionItem(
                     id: "finderAutomation",
-                    systemImage: "folder",
+                    icon: .system("folder"),
                     title: localized("permissions.finderAutomation.title"),
                     description: localized("onboarding.permissions.finderAutomation.detail"),
                     isRequired: false,
